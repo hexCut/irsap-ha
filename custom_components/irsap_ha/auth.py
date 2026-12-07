@@ -5,6 +5,7 @@ import logging
 import time
 
 import boto3
+from botocore import UNSIGNED
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from homeassistant.exceptions import HomeAssistantError
@@ -24,8 +25,13 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-# boto3 waits up to 60 s per call by default and retries; bound it instead
+# boto3 waits up to 60 s per call by default and retries; bound it instead.
+# InitiateAuth and RespondToAuthChallenge don't take AWS credentials, so send
+# them unsigned: otherwise boto3 looks for credentials when the client is
+# created and, finding none, asks the EC2 metadata endpoint (169.254.169.254),
+# which outside AWS costs about 2 s of timeouts.
 COGNITO_CLIENT_CONFIG = Config(
+    signature_version=UNSIGNED,
     connect_timeout=COGNITO_CONNECT_TIMEOUT,
     read_timeout=COGNITO_READ_TIMEOUT,
     retries={"max_attempts": 2},
