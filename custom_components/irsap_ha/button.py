@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import async_write_device_setting, serialize_writes
 from .const import DOMAIN
+from .entity import OfflineUnavailableMixin
 from .ids import device_identifier, unique_id
 from .shadow import device_key
 
@@ -31,7 +32,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     )
 
 
-class IdentifyButton(CoordinatorEntity, ButtonEntity):
+class IdentifyButton(OfflineUnavailableMixin, CoordinatorEntity, ButtonEntity):
     """Make the radiator's LED blink for about 5 minutes."""
 
     _attr_device_class = ButtonDeviceClass.IDENTIFY
@@ -43,6 +44,10 @@ class IdentifyButton(CoordinatorEntity, ButtonEntity):
         self._zone = zone
         self._log_name = f"{serial} identify"
         self._attr_unique_id = unique_id(coordinator.envID, zone, "identify")
+
+    @property
+    def _availability_zone(self):
+        return self._zone
 
     @property
     def device_info(self):

@@ -11,6 +11,7 @@ from homeassistant.components.light import LightEntity, ColorMode
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .device_manager import device_manager
+from .entity import OfflineUnavailableMixin
 from .ids import device_identifier, unique_id as make_unique_id
 import asyncio
 import colorsys
@@ -130,7 +131,7 @@ def extract_device_info(
     return devices_info
 
 
-class RadiatorLight(CoordinatorEntity, LightEntity):
+class RadiatorLight(OfflineUnavailableMixin, CoordinatorEntity, LightEntity):
     "Representation of a radiator light entity."
 
     def __init__(self, coordinator, radiator, device, unique_id):

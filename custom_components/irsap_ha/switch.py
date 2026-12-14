@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import async_write_device_setting, serialize_writes
 from .const import DOMAIN, WRITE_SETTLE_TIME
+from .entity import OfflineUnavailableMixin
 from .hvac_action import written_by_device
 from .ids import device_identifier, unique_id
 from .shadow import device_key
@@ -63,7 +64,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     async_add_entities(entities)
 
 
-class RadiatorSettingSwitch(CoordinatorEntity, SwitchEntity):
+class RadiatorSettingSwitch(OfflineUnavailableMixin, CoordinatorEntity, SwitchEntity):
     """A 0/1 radiator setting stored in the shadow."""
 
     _attr_entity_category = EntityCategory.CONFIG
@@ -83,6 +84,10 @@ class RadiatorSettingSwitch(CoordinatorEntity, SwitchEntity):
         self._attr_is_on = self._read(coordinator.desired)
         # Dopo un comando lo shadow può essere ancora quello vecchio
         self._ignore_updates_until = 0.0
+
+    @property
+    def _availability_zone(self):
+        return self._zone
 
     @property
     def device_info(self):

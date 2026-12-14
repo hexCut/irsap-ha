@@ -46,3 +46,20 @@ def device_values(desired_payload, zone, fields):
         for name, suffix in fields.items()
         if f"{device}{suffix}" in desired_payload
     }
+
+
+# `<zone>_STA` values seen on a radiator (RE, fw 3.22, issue #63): 2 while it
+# is connected to the IRSAP cloud, 1 when it has lost power or Wi-Fi. The
+# cloud writes 1 itself within about 20 s, and 2 again when the radiator
+# reconnects.
+STATUS_CONNECTED = 2
+STATUS_DISCONNECTED = 1
+
+
+def zone_offline(desired, zone):
+    """True when the IRSAP cloud reports the zone's radiator as disconnected.
+
+    Only ``<zone>_STA == 1`` counts: a zone without ``_STA``, or with another
+    value, is not treated as offline.
+    """
+    return desired.get(f"{zone}_STA") == STATUS_DISCONNECTED

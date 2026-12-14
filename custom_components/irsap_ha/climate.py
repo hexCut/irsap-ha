@@ -26,6 +26,7 @@ from .api import (
 )
 import json
 from .device import RadiatorDevice
+from .entity import OfflineUnavailableMixin
 from .ids import device_identifier, unique_id
 from .shadow import device_values
 from .device_manager import device_manager
@@ -170,7 +171,7 @@ def extract_device_info(
     return devices_info
 
 
-class RadiatorClimate(CoordinatorEntity, ClimateEntity):
+class RadiatorClimate(OfflineUnavailableMixin, CoordinatorEntity, ClimateEntity):
     "Representation of a radiator climate entity."
 
     def __init__(self, coordinator, radiator, envID, unique_id):

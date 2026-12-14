@@ -101,6 +101,16 @@ Each radiator also has diagnostic sensors (Wi-Fi signal, IP address, last update
 - Values have proper units: Wi-Fi in dBm, hysteresis and temperature offset in °C, open-window off time in minutes, CO2 in ppm.
 - A measurement the radiator doesn't have (the cloud reports `65535` or nothing) is created **disabled**, so it doesn't clutter the UI. If the radiator later reports a real value, the sensor is enabled again automatically. A sensor you disabled yourself is never re-enabled.
 
+### Radiator offline
+
+When a radiator loses power or Wi-Fi, the IRSAP cloud marks it as disconnected within about 20 seconds, and keeps its last values. Then:
+
+- Its **Connection** sensor (under *Diagnostic*) changes from *Connected* to *Disconnected*. The `errors` attribute lists what the cloud reports (e.g. `NoCommunicationError`), `last_update` when the radiator last wrote to the cloud.
+- Its other entities become **unavailable**, instead of showing the last values as current. Automations that read them see `unavailable`.
+- Other radiators are not affected. Everything comes back at the first update after the radiator reconnects.
+
+Radiators that don't report their connection to the cloud (`<zone>_STA`) get the Connection sensor disabled, and their entities behave as before.
+
 ### Energy and power
 
 Radiators that report their counters get two more sensors:
