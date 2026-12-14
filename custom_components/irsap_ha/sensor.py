@@ -7,15 +7,22 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
+    PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
+    UnitOfElectricPotential,
+    UnitOfEnergy,
+    UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
 )
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from . import topology
 from .device_manager import device_manager
+from .ids import device_identifier, unique_id as make_unique_id
 from .shadow import device_values
 from homeassistant.util import dt as dt_util
 
@@ -49,7 +56,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
 
         if device is not None:
             for sensor_cls, suffix in SENSOR_TYPES:
-                unique_id = f"{r['serial']}_{suffix}"
+                unique_id = make_unique_id(device.envID, r["zone"], suffix)
                 supported = sensor_cls.is_supported(r)
                 # Una misura che il radiatore non ha viene disattivata, non
                 # cancellata: se in seguito arriva un valore vero si riattiva
@@ -61,6 +68,13 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
                 sensor_entities.append(entity)
         else:
             _LOGGER.debug(f"No matching device found for sensor {r['serial']}")
+
+    # Smart Valve installations: valves and their ambient sensors (Termostato),
+    # a separate axis from the per-zone radiator sensors above. A plain Wi-Fi
+    # radiator zone has no linked devices, so this adds nothing for it.
+    sensor_entities.extend(
+        _build_linked_device_entities(hass, config_entry, coordinator)
+    )
 
     # I valori arrivano già dal coordinator: niente aggiornamento prima dell'aggiunta
     async_add_entities(sensor_entities)
@@ -126,6 +140,13 @@ SENSOR_DEVICE_FIELDS = {
     "voc": "_X_vocValue",
     "co2": "_X_co2Value",
     "lock": "_X_lock",
+    # Lifetime counters and rated power; on a towel warmer (fw 3.22)
+    # _LEC == _X_LCA * _X_CPW / 3600, i.e. Wh from heating seconds at rated W
+    "energy": "_LEC",
+    "heating_time": "_X_LCA",
+    "rated_power": "_X_CPW",
+    # Nominal electrical power: used only when _X_CPW is missing
+    "nominal_power": "_NEP",
 }
 
 
@@ -245,6 +266,7 @@ def extract_device_info(
     # Associa ogni _NAM ai suoi corrispondenti attributi
     for i, (nam_key, device_info) in enumerate(nam_keys):
         base_key = nam_key[: -len(nam_suffix)]
+        device_info["zone"] = base_key
         corresponding_tmp_key = base_key + tmp_suffix
         corresponding_enb_key = base_key + enb_suffix
 
@@ -303,6 +325,12 @@ def extract_device_info(
         if base_key + "_AIQ" in payload:
             device_info["aiq"] = payload[base_key + "_AIQ"]
         device_info.update(device_values(payload, base_key, SENSOR_DEVICE_FIELDS))
+        # _X_CPW is the power _LEC is computed from; fall back to _NEP
+        if not _is_number(device_info.get("rated_power")):
+            device_info["rated_power"] = device_info.get("nominal_power")
+        # Zone values: the zone's own heat call (1 while the relay is on)
+        device_info["heat_call"] = payload.get(base_key + "_CLL")
+        device_info["enabled"] = payload.get(base_key + enb_suffix)
 
         devices_info.append(device_info)
 
@@ -313,6 +341,7 @@ class RadiatorCoordinatorEntity(CoordinatorEntity):
     """Diagnostic sensor that refreshes its radiator's data from the coordinator."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
 
     @classmethod
     def is_supported(cls, radiator):
@@ -338,7 +367,7 @@ class RadiatorSensor(RadiatorCoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._radiator = radiator
         self._device = device  # Store device reference
-        self._attr_name = f"{radiator['serial']} IP Address"
+        self._attr_translation_key = "ip_address"
         self._attr_unique_id = unique_id
         self._attr_icon = "mdi:ip"
         self._radiator_serial = radiator["serial"]
@@ -357,9 +386,7 @@ class RadiatorSensor(RadiatorCoordinatorEntity, SensorEntity):
     def device_info(self):
         """Associa il sensore al dispositivo climate con il seriale corrispondente."""
         return {
-            "identifiers": {
-                (DOMAIN, self._radiator["serial"])
-            },  # Use device serial number
+            "identifiers": {device_identifier(self._device.envID, self._radiator["zone"])},
             "name": f"{self._radiator['serial']}",
             "model": self._radiator.get("model", "Unknown Model"),
             "manufacturer": "IRSAP",
@@ -376,7 +403,7 @@ class BaseRadiatorSensor(RadiatorCoordinatorEntity, SensorEntity):
         radiator,
         device,
         unique_id,
-        attr_name,
+        translation_key,
         icon,
         data_key,
         formatter=None,
@@ -384,7 +411,9 @@ class BaseRadiatorSensor(RadiatorCoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._radiator = radiator
         self._device = device
-        self._attr_name = f"{radiator['serial']} {attr_name}"
+        # None: a sensor with a device class takes its translated name
+        if translation_key is not None:
+            self._attr_translation_key = translation_key
         self._attr_unique_id = unique_id
         self._attr_icon = icon
         self._attr_native_value = None
@@ -408,7 +437,7 @@ class BaseRadiatorSensor(RadiatorCoordinatorEntity, SensorEntity):
     @property
     def device_info(self):
         return {
-            "identifiers": {(DOMAIN, self._radiator["serial"])},
+            "identifiers": {device_identifier(self._device.envID, self._radiator["zone"])},
             "name": f"{self._radiator['serial']}",
             "model": self._radiator.get("model", "Unknown Model"),
             "manufacturer": "IRSAP",
@@ -444,7 +473,7 @@ class WifiSignalSensor(NumericRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "WiFi Signal Strength",
+            None,
             "mdi:wifi",
             "wifi_signal",
         )
@@ -458,7 +487,7 @@ class PiloteEnableSensor(BaseRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "Pilote Enable",
+            "pilote_enable",
             "mdi:power",
             "pilote_enable",
         )
@@ -482,7 +511,7 @@ class PiloteStatusSensor(BaseRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "Pilote Status",
+            "pilote_status",
             "mdi:check-circle",
             "pilote_status",
         )
@@ -502,7 +531,7 @@ class StandbySensor(BaseRadiatorSensor):
 
     def __init__(self, coordinator, radiator, device, unique_id):
         super().__init__(
-            coordinator, radiator, device, unique_id, "Standby", "mdi:sleep", "standby"
+            coordinator, radiator, device, unique_id, "standby", "mdi:sleep", "standby"
         )
 
     @property
@@ -524,7 +553,7 @@ class OpenWindowEnabledSensor(BaseRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "Open Window Enabled",
+            "open_window_enabled",
             "mdi:window-open",
             "open_window_enabled",
         )
@@ -552,7 +581,7 @@ class OpenWindowOffsetSensor(NumericRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "Open Window Offset",
+            "open_window_off_time",
             "mdi:window-closed",
             "openwindow_offset",
         )
@@ -570,7 +599,7 @@ class TemperatureOffsetSensor(NumericRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "Temperature Offset",
+            "temperature_offset",
             "mdi:thermometer",
             "temperature_offset",
         )
@@ -587,7 +616,7 @@ class HysteresisSensor(NumericRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "Hysteresis",
+            "hysteresis",
             "mdi:sine-wave",
             "hysteresis",
         )
@@ -600,7 +629,7 @@ class VocSensor(NumericRadiatorSensor):
 
     def __init__(self, coordinator, radiator, device, unique_id):
         super().__init__(
-            coordinator, radiator, device, unique_id, "VOC", "mdi:air-filter", "voc"
+            coordinator, radiator, device, unique_id, "voc", "mdi:air-filter", "voc"
         )
 
 
@@ -614,7 +643,7 @@ class Co2Sensor(NumericRadiatorSensor):
 
     def __init__(self, coordinator, radiator, device, unique_id):
         super().__init__(
-            coordinator, radiator, device, unique_id, "CO2", "mdi:molecule-co2", "co2"
+            coordinator, radiator, device, unique_id, None, "mdi:molecule-co2", "co2"
         )
 
 
@@ -626,7 +655,7 @@ class OpenWindowDetectedSensor(BaseRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "Open Window Detected",
+            "open_window_detected",
             "mdi:window-open",
             "openwindow_detected",
         )
@@ -647,7 +676,7 @@ class LastUpdateSensor(RadiatorCoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._radiator = radiator
         self._device = device  # Store device reference
-        self._attr_name = f"{radiator['serial']} Last Update"
+        self._attr_translation_key = "last_update"
         self._attr_unique_id = unique_id
         self._attr_icon = "mdi:update"
         self._attr_native_value = None  # Initialize the sensor value
@@ -680,7 +709,7 @@ class LastUpdateSensor(RadiatorCoordinatorEntity, SensorEntity):
     @property
     def device_info(self):
         return {
-            "identifiers": {(DOMAIN, self._radiator["serial"])},
+            "identifiers": {device_identifier(self._device.envID, self._radiator["zone"])},
             "name": f"{self._radiator['serial']}",
             "model": self._radiator.get("model", "Unknown Model"),
             "manufacturer": "IRSAP",
@@ -692,7 +721,7 @@ class LockSensor(BaseRadiatorSensor):
 
     def __init__(self, coordinator, radiator, device, unique_id):
         super().__init__(
-            coordinator, radiator, device, unique_id, "Child Lock", "mdi:lock", "lock"
+            coordinator, radiator, device, unique_id, "child_lock", "mdi:lock", "lock"
         )
 
     @property
@@ -718,10 +747,649 @@ class AIQSensor(BaseRadiatorSensor):
             radiator,
             device,
             unique_id,
-            "Air Quality",
+            "air_quality",
             "mdi:air-purifier",
             "aiq",
         )
+
+
+class EnergySensor(NumericRadiatorSensor):
+    """Energy used by the radiator since it was made (lifetime counter)."""
+
+    _attr_entity_category = None
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.WATT_HOUR
+    _attr_suggested_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 2
+
+    @classmethod
+    def is_supported(cls, radiator):
+        return _is_number(radiator.get("energy"))
+
+    def __init__(self, coordinator, radiator, device, unique_id):
+        super().__init__(
+            coordinator,
+            radiator,
+            device,
+            unique_id,
+            None,  # device class name, translated by Home Assistant
+            "mdi:lightning-bolt",
+            "energy",
+        )
+
+
+class HeatingTimeSensor(NumericRadiatorSensor):
+    """Time the heating element has been on since the radiator was made."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_suggested_unit_of_measurement = UnitOfTime.HOURS
+    _attr_suggested_display_precision = 1
+
+    @classmethod
+    def is_supported(cls, radiator):
+        return _is_number(radiator.get("heating_time"))
+
+    def __init__(self, coordinator, radiator, device, unique_id):
+        super().__init__(
+            coordinator,
+            radiator,
+            device,
+            unique_id,
+            "heating_time",
+            "mdi:timer-outline",
+            "heating_time",
+        )
+
+
+class PowerSensor(NumericRadiatorSensor):
+    """Power drawn now: the rated power while the zone calls for heat, else 0.
+
+    The radiator only switches its element fully on or off, so this is exact
+    at refresh time; the Energy sensor is the reference for consumption."""
+
+    _attr_entity_category = None
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    @classmethod
+    def is_supported(cls, radiator):
+        # Without the zone's heat call (`<zone>_CLL`) the sensor would read 0 W
+        # forever: create it disabled instead.
+        heat_call = radiator.get("heat_call")
+        return (
+            _is_number(radiator.get("rated_power"))
+            and _is_number(heat_call)
+            and heat_call in (0, 1)
+        )
+
+    def __init__(self, coordinator, radiator, device, unique_id):
+        super().__init__(
+            coordinator,
+            radiator,
+            device,
+            unique_id,
+            None,  # device class name, translated by Home Assistant
+            "mdi:flash",
+            "rated_power",
+        )
+
+    @property
+    def native_value(self):
+        rated = super().native_value
+        if rated is None:
+            return None
+        heating = (
+            self._radiator.get("enabled") == 1 and self._radiator.get("heat_call") == 1
+        )
+        return rated if heating else 0
+
+    @property
+    def extra_state_attributes(self):
+        return {"rated_power": super().native_value}
+
+
+def _format_errors(errors):
+    """Short text for a device's `_ERR` list; always empty in the data seen
+    so far, but shown instead of hidden in case it ever isn't."""
+    if not errors:
+        return "No errors"
+    return ", ".join(str(error) for error in errors)
+
+
+# --- Smart Valve devices: valves and their ambient sensors (Termostato) ---
+#
+# A separate axis from the radiator sensors above: a zone can have several
+# physical devices (a valve, an ambient sensor), each gets its own Home
+# Assistant device here, named as in the IRSAP app ("Valvola", "Termostato"),
+# linked via `via_device` to the gateway ("Unità di Connessione").
+
+# Display name used in the IRSAP app for each device kind
+LINKED_DEVICE_ROLE = {"valve": "Valvola", "ambient_sensor": "Termostato"}
+
+
+class LinkedDeviceEntity(CoordinatorEntity):
+    """Diagnostic entity for one physical valve or ambient sensor."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, env_id, zone, device, zone_name, gateway_device_id):
+        super().__init__(coordinator)
+        self._env_id = env_id
+        self._zone = zone
+        self._device_id = device["device_id"]
+        self._device = device
+        self._zone_name = zone_name
+        # The gateway's device registry id (DeviceEntry.id), not the shadow
+        # prefix: device_info needs via_device_id, not the deprecated
+        # via_device identifiers tuple.
+        self._gateway_device_id = gateway_device_id
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        for device in topology.linked_devices(self.coordinator.desired, self._zone):
+            if device["device_id"] == self._device_id:
+                self._device = device
+                break
+        else:
+            _LOGGER.debug(
+                f"Device {self._device_id} not in the latest data, keeping last values"
+            )
+        super()._handle_coordinator_update()
+
+    @property
+    def device_info(self):
+        role = LINKED_DEVICE_ROLE[self._device["kind"]]
+        # Prefer the name shown for this device in the IRSAP NOW app (set by
+        # the user, or the app's own generic label) so the device matches
+        # what's seen there; fall back to our own label only if the shadow
+        # has no E_X_DevNames entry for it at all.
+        name = self._device.get("app_name") or f"{self._zone_name} {role}"
+        info = {
+            "identifiers": {device_identifier(self._env_id, self._device_id)},
+            "name": name,
+            "manufacturer": "IRSAP",
+            "model": role,
+            "sw_version": self._device.get("firmware", "Unknown Firmware"),
+        }
+        if self._gateway_device_id is not None:
+            info["via_device_id"] = self._gateway_device_id
+        return info
+
+
+class LinkedDeviceSensor(LinkedDeviceEntity, SensorEntity):
+    """A single numeric reading of a valve or ambient sensor; None (unknown)
+    when the device doesn't report it, or reports the firmware's
+    not-available sentinel."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self,
+        coordinator,
+        env_id,
+        zone,
+        device,
+        zone_name,
+        gateway_device_id,
+        data_key,
+        translation_key,
+        icon,
+        device_class=None,
+        unit=None,
+        suggested_display_precision=None,
+    ):
+        super().__init__(coordinator, env_id, zone, device, zone_name, gateway_device_id)
+        self._data_key = data_key
+        # None: a sensor with a device class takes its translated name
+        if translation_key is not None:
+            self._attr_translation_key = translation_key
+        self._attr_unique_id = make_unique_id(env_id, device["device_id"], data_key)
+        self._attr_icon = icon
+        if device_class is not None:
+            self._attr_device_class = device_class
+        if unit is not None:
+            self._attr_native_unit_of_measurement = unit
+        if suggested_display_precision is not None:
+            # Values converted from tenths (e.g. 30 -> 3.0) otherwise show
+            # without the decimal in the frontend whenever it lands on a
+            # round number (e.g. "3" instead of "3.0").
+            self._attr_suggested_display_precision = suggested_display_precision
+
+    @property
+    def unique_id(self):
+        return self._attr_unique_id
+
+    @property
+    def native_value(self):
+        raw = self._device.get(self._data_key)
+        if not _is_number(raw) or raw == NOT_AVAILABLE:
+            return None
+        return raw
+
+
+class LinkedDeviceEnabledSensor(LinkedDeviceEntity, SensorEntity):
+    """A 0/1 feature flag of a valve or ambient sensor, shown as Enabled/Disabled
+    (same convention as the existing OpenWindowEnabledSensor for Wi-Fi radiators)."""
+
+    def __init__(
+        self,
+        coordinator,
+        env_id,
+        zone,
+        device,
+        zone_name,
+        gateway_device_id,
+        data_key,
+        translation_key,
+        icon,
+    ):
+        super().__init__(coordinator, env_id, zone, device, zone_name, gateway_device_id)
+        self._data_key = data_key
+        self._attr_translation_key = translation_key
+        self._attr_unique_id = make_unique_id(env_id, device["device_id"], data_key)
+        self._attr_icon = icon
+
+    @property
+    def unique_id(self):
+        return self._attr_unique_id
+
+    @property
+    def native_value(self):
+        status = self._device.get(self._data_key)
+        if status == 1:
+            return "Enabled"
+        if status == 0:
+            return "Disabled"
+        return None
+
+
+class LinkedDeviceErrorSensor(LinkedDeviceEntity, SensorEntity):
+    """The device's current error list (`_ERR`); "No errors" when empty."""
+
+    def __init__(
+        self,
+        coordinator,
+        env_id,
+        zone,
+        device,
+        zone_name,
+        gateway_device_id,
+        data_key,
+        translation_key,
+        icon,
+    ):
+        super().__init__(coordinator, env_id, zone, device, zone_name, gateway_device_id)
+        self._data_key = data_key
+        self._attr_translation_key = translation_key
+        self._attr_unique_id = make_unique_id(env_id, device["device_id"], data_key)
+        self._attr_icon = icon
+
+    @property
+    def unique_id(self):
+        return self._attr_unique_id
+
+    @property
+    def native_value(self):
+        return _format_errors(self._device.get(self._data_key))
+
+
+class GatewayEntity(CoordinatorEntity):
+    """Diagnostic entity for the gateway ("Unità di Connessione") itself,
+    not for one of the valves/ambient sensors behind it."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, env_id, gateway_id, name):
+        super().__init__(coordinator)
+        self._env_id = env_id
+        self._gateway_id = gateway_id
+        self._name = name
+
+    @property
+    def device_info(self):
+        return {
+            "identifiers": {device_identifier(self._env_id, self._gateway_id)},
+            "name": self._name,
+            "manufacturer": "IRSAP",
+        }
+
+
+class GatewayLastUpdateSensor(GatewayEntity, SensorEntity):
+    """When the gateway last synced with the cloud.
+
+    Shown once here instead of once per valve/Termostato: in the data seen so
+    far `_LUP` is identical across every device behind the same gateway in a
+    given poll (one batch sync). Each valve/Termostato also keeps its own
+    Last Update (see LinkedDeviceLastUpdateSensor) in case one ever lags.
+    """
+
+    def __init__(self, coordinator, env_id, gateway_id, name):
+        super().__init__(coordinator, env_id, gateway_id, name)
+        self._attr_translation_key = "last_update"
+        self._attr_unique_id = make_unique_id(env_id, gateway_id, "last_update")
+        self._attr_icon = "mdi:update"
+
+    @property
+    def unique_id(self):
+        return self._attr_unique_id
+
+    @property
+    def native_value(self):
+        raw = self.coordinator.desired.get(f"{self._gateway_id}_LUP")
+        if not raw:
+            return None
+        last_update_dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        local_tz = dt_util.DEFAULT_TIME_ZONE
+        return last_update_dt.astimezone(local_tz).strftime("%d-%m-%Y %H:%M")
+
+
+class GatewaySensor(GatewayEntity, SensorEntity):
+    """A single reading of the gateway's own shadow fields, read directly by
+    shadow key suffix (the gateway isn't a `topology.py` linked device)."""
+
+    def __init__(
+        self,
+        coordinator,
+        env_id,
+        gateway_id,
+        name,
+        suffix,
+        data_name,
+        translation_key,
+        icon,
+        formatter=None,
+    ):
+        super().__init__(coordinator, env_id, gateway_id, name)
+        self._suffix = suffix
+        self._formatter = formatter
+        self._attr_translation_key = translation_key
+        self._attr_unique_id = make_unique_id(env_id, gateway_id, data_name)
+        self._attr_icon = icon
+
+    @property
+    def unique_id(self):
+        return self._attr_unique_id
+
+    @property
+    def native_value(self):
+        raw = self.coordinator.desired.get(f"{self._gateway_id}{self._suffix}")
+        if self._formatter is not None:
+            return self._formatter(raw)
+        if not _is_number(raw) or raw == NOT_AVAILABLE:
+            return None
+        return raw
+
+
+class LinkedDeviceLastUpdateSensor(LinkedDeviceEntity, SensorEntity):
+    """When this specific device last reported to the shadow, in the local
+    timezone. Complements GatewayLastUpdateSensor: the two have matched in
+    every poll observed so far, but if a device ever loses radio contact its
+    own _LUP would lag behind the gateway's while this keeps reporting it."""
+
+    def __init__(
+        self,
+        coordinator,
+        env_id,
+        zone,
+        device,
+        zone_name,
+        gateway_device_id,
+        data_key,
+        translation_key,
+        icon,
+    ):
+        super().__init__(coordinator, env_id, zone, device, zone_name, gateway_device_id)
+        self._data_key = data_key
+        self._attr_translation_key = translation_key
+        self._attr_unique_id = make_unique_id(env_id, device["device_id"], data_key)
+        self._attr_icon = icon
+
+    @property
+    def unique_id(self):
+        return self._attr_unique_id
+
+    @property
+    def native_value(self):
+        raw = self._device.get(self._data_key)
+        if not raw:
+            return None
+        last_update_dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        local_tz = dt_util.DEFAULT_TIME_ZONE
+        return last_update_dt.astimezone(local_tz).strftime("%d-%m-%Y %H:%M")
+
+
+# Diagnostic readings shared by valves and ambient sensors
+# (data_key, translation_key, icon, device_class, unit, entity_cls, suggested_display_precision)
+# translation_key is None only when the device_class's own default name is
+# unambiguous for that device (a single sensor of that class on it).
+_COMMON_LINKED_SENSORS = [
+    (
+        "battery_voltage",
+        "battery_voltage",
+        "mdi:battery",
+        SensorDeviceClass.VOLTAGE,
+        UnitOfElectricPotential.VOLT,
+        LinkedDeviceSensor,
+        1,
+    ),
+    (
+        "rssi",
+        "rssi",
+        "mdi:signal",
+        SensorDeviceClass.SIGNAL_STRENGTH,
+        SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        LinkedDeviceSensor,
+        None,
+    ),
+    (
+        "measured_temperature",
+        "temperature",
+        "mdi:thermometer",
+        SensorDeviceClass.TEMPERATURE,
+        UnitOfTemperature.CELSIUS,
+        LinkedDeviceSensor,
+        1,
+    ),
+    (
+        "last_update",
+        "last_update",
+        "mdi:update",
+        None,
+        None,
+        LinkedDeviceLastUpdateSensor,
+        None,
+    ),
+    (
+        "errors",
+        "last_error",
+        "mdi:alert-circle-outline",
+        None,
+        None,
+        LinkedDeviceErrorSensor,
+        None,
+    ),
+]
+_LINKED_SENSORS_BY_KIND = {
+    "valve": _COMMON_LINKED_SENSORS
+    + [
+        ("valve_open", "valve_opening", "mdi:valve", None, PERCENTAGE, LinkedDeviceSensor, None),
+        (
+            "water_temperature",
+            "water_temperature",
+            "mdi:thermometer-water",
+            SensorDeviceClass.TEMPERATURE,
+            UnitOfTemperature.CELSIUS,
+            LinkedDeviceSensor,
+            1,
+        ),
+        (
+            "open_window_enabled",
+            "open_window_enabled",
+            "mdi:window-open",
+            None,
+            None,
+            LinkedDeviceEnabledSensor,
+            None,
+        ),
+        (
+            "setpoint_temperature",
+            "setpoint_temperature",
+            "mdi:thermometer",
+            SensorDeviceClass.TEMPERATURE,
+            UnitOfTemperature.CELSIUS,
+            LinkedDeviceSensor,
+            1,
+        ),
+        ("child_lock", "child_lock", "mdi:lock", None, None, LinkedDeviceEnabledSensor, None),
+        (
+            "temperature_offset",
+            "temperature_offset",
+            "mdi:thermometer",
+            # A temperature difference, not an absolute reading: no device
+            # class, so HA doesn't try to convert it as one (same reasoning
+            # as the existing TemperatureOffsetSensor for Wi-Fi radiators).
+            # Confirmed meaning: the discrepancy between the valve's measured
+            # temperature and a real reading from a standalone thermometer,
+            # set by the user.
+            None,
+            UnitOfTemperature.CELSIUS,
+            LinkedDeviceSensor,
+            1,
+        ),
+        (
+            "anti_whistle",
+            "anti_whistle",
+            "mdi:volume-off",
+            None,
+            PERCENTAGE,
+            LinkedDeviceSensor,
+            None,
+        ),
+    ],
+    "ambient_sensor": _COMMON_LINKED_SENSORS
+    + [
+        (
+            "humidity",
+            "humidity",
+            "mdi:water-percent",
+            SensorDeviceClass.HUMIDITY,
+            PERCENTAGE,
+            LinkedDeviceSensor,
+            None,
+        ),
+        (
+            "co2",
+            # None: same device class as the existing Co2Sensor, which also
+            # takes HA's default translated name instead of a custom one.
+            None,
+            "mdi:molecule-co2",
+            SensorDeviceClass.CO2,
+            "ppm",
+            LinkedDeviceSensor,
+            None,
+        ),
+        ("voc", "voc", "mdi:air-filter", None, None, LinkedDeviceSensor, None),
+        ("voc_level", "voc_level", "mdi:gauge", None, None, LinkedDeviceSensor, None),
+    ],
+}
+
+
+def _build_linked_device_entities(hass, config_entry, coordinator):
+    """Diagnostic entities for every valve and ambient sensor (Termostato)
+    linked to a zone. Nothing is created for a shadow with no Smart Valve
+    devices (plain Wi-Fi radiators): `topology.zone_devices` then returns
+    only empty lists.
+    """
+    desired = coordinator.desired
+    zones = topology.zone_devices(desired)
+    if not any(zones.values()):
+        return []
+
+    env_id = coordinator.envID
+    gateway_id = topology.gateway_id(desired)
+    entities = []
+    gateway_device_id = None
+    if gateway_id is not None:
+        # Prefer the name shown for the gateway in the IRSAP NOW app (set by
+        # the user, or the app's own generic label); fall back to our own
+        # label only if the shadow has no E_X_DevNames entry for it.
+        gateway_name = topology.device_app_name(desired, gateway_id) or "Unità di Connessione"
+        gateway_device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=config_entry.entry_id,
+            identifiers={device_identifier(env_id, gateway_id)},
+            name=gateway_name,
+            manufacturer="IRSAP",
+            sw_version=desired.get(f"{gateway_id}_FWV", "Unknown Firmware"),
+        )
+        gateway_device_id = gateway_device.id
+        entities.append(GatewayLastUpdateSensor(coordinator, env_id, gateway_id, gateway_name))
+        entities.append(
+            GatewaySensor(
+                coordinator,
+                env_id,
+                gateway_id,
+                gateway_name,
+                "_ERR",
+                "errors",
+                "last_error",
+                "mdi:alert-circle-outline",
+                formatter=_format_errors,
+            )
+        )
+
+    for zone, devices in zones.items():
+        zone_name = desired.get(f"{zone}_NAM", zone)
+        for device in devices:
+            for (
+                data_key,
+                translation_key,
+                icon,
+                device_class,
+                unit,
+                entity_cls,
+                precision,
+            ) in _LINKED_SENSORS_BY_KIND[device["kind"]]:
+                if entity_cls is LinkedDeviceSensor:
+                    entities.append(
+                        LinkedDeviceSensor(
+                            coordinator,
+                            env_id,
+                            zone,
+                            device,
+                            zone_name,
+                            gateway_device_id,
+                            data_key,
+                            translation_key,
+                            icon,
+                            device_class,
+                            unit,
+                            precision,
+                        )
+                    )
+                else:
+                    # LinkedDeviceEnabledSensor / LinkedDeviceLastUpdateSensor /
+                    # LinkedDeviceErrorSensor: same (coordinator, env_id, zone,
+                    # device, zone_name, gateway_device_id, data_key,
+                    # translation_key, icon) signature
+                    entities.append(
+                        entity_cls(
+                            coordinator,
+                            env_id,
+                            zone,
+                            device,
+                            zone_name,
+                            gateway_device_id,
+                            data_key,
+                            translation_key,
+                            icon,
+                        )
+                    )
+    return entities
 
 
 # Every diagnostic sensor, with the suffix of its unique_id (serial_suffix)
@@ -741,4 +1409,7 @@ SENSOR_TYPES = [
     (OpenWindowDetectedSensor, "openwindow_detected"),
     (LockSensor, "lock"),
     (AIQSensor, "aiq"),
+    (EnergySensor, "energy"),
+    (HeatingTimeSensor, "heating_time"),
+    (PowerSensor, "power"),
 ]

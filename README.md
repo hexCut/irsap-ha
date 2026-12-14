@@ -89,17 +89,28 @@ Requires Home Assistant 2024.11.0 or newer.
 
 Besides the mode (heat / off), each radiator reports what it is actually doing: *heating*, *idle* (setpoint reached) or *off*.
 
-- **One radiator in the home:** the value comes from the radiator's own heat call (`E_CLL`), read only when the radiator itself wrote the cloud state last. Right after a command from Home Assistant or the app, the action is estimated until the radiator reports again.
-- **Several radiators:** the cloud has no per-radiator heat call, so the action is *estimated* from the measured temperature and the setpoint, with the radiator's own hysteresis, read from the cloud (0.2 °C on firmware 3.22: it heats until the room is that much above the setpoint and starts again that much below it). It can differ from what the radiator is really doing.
+- **Radiators that report their heat call** (`<zone>_CLL`): the value is the radiator's own, read when the radiator itself wrote the cloud state last. With a single radiator in the home, the home's heat call (`E_CLL`) is used if the radiator's is missing.
+- **Otherwise**, and right after a command from Home Assistant or the app until the radiator reports again, the action is *estimated* from the measured temperature and the setpoint, with the radiator's own hysteresis, read from the cloud (0.2 °C on firmware 3.22: it heats until the room is that much above the setpoint and starts again that much below it). It can differ from what the radiator is really doing.
 
-The radiator sends a new temperature reading only every few minutes (20 on firmware 3.22), so the action can lag behind the real heating by that much.
+The radiator updates its heat call within seconds, shown at the next update. It sends a new temperature reading only every few minutes (20 on firmware 3.22), so an estimated action can lag behind the real heating by that much.
 
 ### Diagnostic sensors
 
-Each radiator also has diagnostic sensors (Wi-Fi signal, IP address, last update, hysteresis, temperature offset, open window, pilot wire, child lock and, on the models that have them, CO2, VOC and air quality). They are listed under *Diagnostic* on the device page and are refreshed with the rest of the data.
+Each radiator also has diagnostic sensors (Wi-Fi signal, IP address, last update, hysteresis, temperature offset, open window, pilot wire, child lock, heating time and, on the models that have them, CO2, VOC and air quality). They are listed under *Diagnostic* on the device page and are refreshed with the rest of the data.
 
 - Values have proper units: Wi-Fi in dBm, hysteresis and temperature offset in °C, open-window off time in minutes, CO2 in ppm.
 - A measurement the radiator doesn't have (the cloud reports `65535` or nothing) is created **disabled**, so it doesn't clutter the UI. If the radiator later reports a real value, the sensor is enabled again automatically. A sensor you disabled yourself is never re-enabled.
+
+### Energy and power
+
+Radiators that report their counters get two more sensors:
+
+- **Energy**: the energy used by the radiator since it was made, in kWh. It can be added to the Energy dashboard under *Individual devices*.
+- **Power**: the radiator's rated power while it is heating (the heat call it reports, `<zone>_CLL`, is on), `0` otherwise. It is an indication, read at each update: use Energy for consumption. A radiator that doesn't report the heat call gets this sensor disabled.
+
+Both are **estimated by the radiator, not metered**: it counts how long the heating element has been on and multiplies by its rated power (`_X_CPW`, or `_NEP` if missing), shown as the `rated_power` attribute of the Power sensor. If the element draws more or less than its rating, the values are off in the same proportion. The time the element has been on is also available as the diagnostic sensor *Heating time*.
+
+Tested on RE towel warmers, firmware 3.22. Owners of other models: please attach a diagnostics file (see below) to an issue, so we can check that the counters are the same.
 
 ### Radiator settings
 
@@ -112,6 +123,12 @@ Each radiator that reports them gets three switches, under *Configuration* on th
 They change the same settings as the IRSAP NOW app, and changes made in the app show up in Home Assistant at the next update.
 
 The read-only *Child Lock*, *Standby* and *Open Window Enabled* sensors show the same settings. They are kept in the 1.6 betas and will be removed in 1.7: if an automation or dashboard uses them, switch it to the new switches.
+
+### Renaming rooms
+
+Radiators are identified by their room in the IRSAP cloud, not by the room's name: renaming a room in the IRSAP NOW app renames the device in Home Assistant at the next update, and keeps its entities, entity IDs, areas and settings.
+
+Up to 1.6 they were identified by the name. The first start after updating moves the existing devices and entities to the new identifiers, keeping everything. A room renamed in the app **before** updating can't be matched any more: its old device and entities are left as they are (the log lists them) and new ones are created; remove the old ones by hand.
 
 ### Diagnostics
 

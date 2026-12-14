@@ -54,6 +54,96 @@
           }
         }
       }
+    },
+    "light": {
+      "led": {
+        "name": "LED"
+      }
+    },
+    "switch": {
+      "child_lock": {
+        "name": "Child lock"
+      },
+      "standby": {
+        "name": "Standby"
+      },
+      "open_window_detection": {
+        "name": "Open window detection"
+      }
+    },
+    "sensor": {
+      "ip_address": {
+        "name": "IP address"
+      },
+      "last_update": {
+        "name": "Last update"
+      },
+      "pilote_enable": {
+        "name": "Pilote enable"
+      },
+      "pilote_status": {
+        "name": "Pilote status"
+      },
+      "standby": {
+        "name": "Standby (status)"
+      },
+      "open_window_enabled": {
+        "name": "Open window enabled"
+      },
+      "open_window_off_time": {
+        "name": "Open window off time"
+      },
+      "temperature_offset": {
+        "name": "Temperature offset"
+      },
+      "hysteresis": {
+        "name": "Hysteresis"
+      },
+      "voc": {
+        "name": "VOC"
+      },
+      "open_window_detected": {
+        "name": "Open window detected"
+      },
+      "child_lock": {
+        "name": "Child lock (status)"
+      },
+      "air_quality": {
+        "name": "Air quality"
+      },
+      "heating_time": {
+        "name": "Heating time"
+      },
+      "battery_voltage": {
+        "name": "Battery voltage"
+      },
+      "rssi": {
+        "name": "RSSI"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "setpoint_temperature": {
+        "name": "Setpoint temperature"
+      },
+      "water_temperature": {
+        "name": "Water temperature"
+      },
+      "valve_opening": {
+        "name": "Valve opening"
+      },
+      "anti_whistle": {
+        "name": "Anti-whistle"
+      },
+      "humidity": {
+        "name": "Humidity"
+      },
+      "voc_level": {
+        "name": "VOC level"
+      },
+      "last_error": {
+        "name": "Last error"
+      }
     }
   }
 }
