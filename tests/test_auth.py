@@ -3,6 +3,9 @@
 import asyncio
 from unittest.mock import MagicMock, patch
 
+from botocore import UNSIGNED
+import botocore.session
+
 from custom_components.irsap_ha import auth
 from custom_components.irsap_ha.auth import async_get_token, store_credentials
 from custom_components.irsap_ha.const import DOMAIN, TOKEN_MAX_AGE
@@ -105,8 +108,33 @@ def test_login_uses_cognito_client_with_timeouts():
     config = kwargs["config"]
     assert config.connect_timeout == auth.COGNITO_CONNECT_TIMEOUT
     assert config.read_timeout == auth.COGNITO_READ_TIMEOUT
+    # unsigned: no lookup of AWS credentials (EC2 metadata) before the login
+    assert config.signature_version is UNSIGNED
     assert cognito.return_value.client is client.return_value
     cognito.return_value.authenticate.assert_called_once_with(password="p")
+
+
+def test_cognito_client_does_not_look_up_aws_credentials():
+    """The client used for the login doesn't look for AWS credentials.
+
+    Outside AWS the lookup ends at the EC2 metadata endpoint and costs about
+    2 s of timeouts at every login. The client is a real boto3 client; only
+    warrant is mocked (its own client is out of our hands).
+    """
+    with (
+        patch.object(
+            botocore.session.Session, "get_credentials", autospec=True
+        ) as get_credentials,
+        patch.object(auth, "Cognito") as cognito,
+        patch.object(auth, "_get_jwks", return_value={"keys": []}),
+    ):
+        cognito.return_value.access_token = "tok"
+        assert auth.login_with_srp("u", "p") == "tok"
+
+    get_credentials.assert_not_called()
+    client = cognito.return_value.client
+    assert client.meta.service_model.service_name == "cognito-idp"
+    assert client.meta.region_name == auth.REGION
 
 
 def _jwks_response(keys):
