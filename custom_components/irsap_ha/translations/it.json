@@ -152,5 +152,23 @@
         }
       }
     }
+  },
+  "issues": {
+    "radiator_offline": {
+      "title": "{name} non è connesso",
+      "description": "{name} non è connesso al cloud IRSAP: l'ultimo contatto è delle {last_seen}. Controlla che sia alimentato e che raggiunga il Wi-Fi.\n\nLe sue entità restano non disponibili finché non si riconnette; poi questo messaggio sparisce da solo."
+    },
+    "radiator_error": {
+      "title": "{name} segnala un errore",
+      "description": "{name} è connesso al cloud IRSAP ma segnala: {errors}. Controlla il radiatore nell'app IRSAP NOW.\n\nQuesto messaggio sparisce da solo quando l'errore non c'è più."
+    },
+    "missing_temperature": {
+      "title": "{name} non invia la temperatura ambiente",
+      "description": "{name} è connesso al cloud IRSAP ma non invia la temperatura ambiente dal {since}. Home Assistant continua a mostrare l'ultima lettura ({temperature}).\n\nSe non torna, controlla il radiatore nell'app IRSAP NOW, oppure spegnilo e riaccendilo. Questo messaggio sparisce da solo quando la temperatura torna."
+    },
+    "cloud_unreachable": {
+      "title": "Cloud IRSAP non raggiungibile",
+      "description": "Il cloud IRSAP non risponde per {home} dal {since}. Le entità dei radiatori restano non disponibili finché non torna a rispondere.\n\nControlla la connessione a internet di Home Assistant e che l'app IRSAP NOW funzioni. Questo messaggio sparisce da solo."
+    }
   }
 }

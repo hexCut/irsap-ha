@@ -5,10 +5,16 @@ import logging
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import async_fetch_shadow
 from .auth import IrsapAuthError
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DOMAIN
+from .issues import (
+    CLOUD_UNREACHABLE_AFTER,
+    async_clear_cloud_unreachable,
+    async_raise_cloud_unreachable,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +44,10 @@ class IrsapCoordinator(DataUpdateCoordinator):
             update_interval=get_scan_interval(config_entry),
         )
         self.envID = config_entry.data["envID"]
+        # Failed updates in a row, and when the first one failed: the
+        # "cloud unreachable" repair is raised only after several (#63)
+        self._failures = 0
+        self._failing_since = None
 
     async def _async_update_data(self):
         try:
@@ -46,7 +56,25 @@ class IrsapCoordinator(DataUpdateCoordinator):
             # Home Assistant shows a "Re-authenticate" notification
             raise ConfigEntryAuthFailed(str(err)) from err
         if payload is None:
+            self._failures += 1
+            if self._failing_since is None:
+                self._failing_since = dt_util.now()
+            if self._failures == CLOUD_UNREACHABLE_AFTER:
+                _LOGGER.warning(
+                    f"IRSAP cloud unreachable for {self._failures} updates in a row"
+                )
+                async_raise_cloud_unreachable(
+                    self.hass,
+                    self.envID,
+                    self.desired.get("E_NAM") or self.config_entry.title,
+                    self._failing_since,
+                )
             raise UpdateFailed("Unable to retrieve data from the IRSAP cloud")
+        if self._failures >= CLOUD_UNREACHABLE_AFTER:
+            _LOGGER.info("IRSAP cloud reachable again")
+            async_clear_cloud_unreachable(self.hass, self.envID)
+        self._failures = 0
+        self._failing_since = None
         return payload
 
     @property

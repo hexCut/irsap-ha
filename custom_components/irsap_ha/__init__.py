@@ -9,6 +9,7 @@ from .auth import AUTH_DATA_KEYS, store_credentials
 from .coordinator import IrsapCoordinator
 from .device_manager import device_manager
 from .ids import zone_names
+from .issues import RadiatorIssues, async_clear_cloud_unreachable
 from .migration import async_migrate_v1_to_v2
 from .setup import async_setup as setup_component
 
@@ -72,6 +73,15 @@ async def async_setup_entry(hass, config_entry):
         hass.config_entries.async_schedule_reload(config_entry.entry_id)
 
     config_entry.async_on_unload(coordinator.async_add_listener(_reload_when_rooms_change))
+
+    # Repairs for offline radiators, errors, missing temperature (#63)
+    issues = RadiatorIssues(hass, coordinator)
+    issues.async_update()
+    config_entry.async_on_unload(coordinator.async_add_listener(issues.async_update))
+    config_entry.async_on_unload(issues.async_clear_all)
+    config_entry.async_on_unload(
+        lambda: async_clear_cloud_unreachable(hass, coordinator.envID)
+    )
 
     return True
 

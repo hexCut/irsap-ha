@@ -111,6 +111,17 @@ When a radiator loses power or Wi-Fi, the IRSAP cloud marks it as disconnected w
 
 Radiators that don't report their connection to the cloud (`<zone>_STA`) get the Connection sensor disabled, and their entities behave as before.
 
+### Repairs
+
+Problems you have to act on show up in *Settings → System → Repairs*, one entry per problem and radiator. Each entry goes away by itself when the problem is over.
+
+- **Radiator offline**: not connected to the IRSAP cloud (see above), when it last reported, and what to check.
+- **Radiator error**: the radiator is connected but reports an error; the entry shows its code.
+- **Missing temperature**: the radiator is connected but hasn't reported the room temperature for 3 updates in a row. Home Assistant keeps showing the last reading.
+- **IRSAP cloud not reachable**: no answer for 5 updates in a row (about 5 minutes with the default interval). A single timeout doesn't create it.
+
+They replace the *"Device … Radiator Issue"* notification of earlier versions.
+
 ### Energy and power
 
 Radiators that report their counters get two more sensors:
