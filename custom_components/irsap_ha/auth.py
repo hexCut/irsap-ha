@@ -4,13 +4,12 @@ import asyncio
 import logging
 import time
 
-import boto3
 from botocore import UNSIGNED
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from homeassistant.exceptions import HomeAssistantError
+from pycognito import Cognito
 import requests
-from warrant import Cognito
 
 from .const import (
     CLIENT_ID,
@@ -37,9 +36,10 @@ COGNITO_CLIENT_CONFIG = Config(
     retries={"max_attempts": 2},
 )
 
-# Public keys warrant uses to verify the tokens. warrant downloads them with
-# requests.get and no timeout unless `pool_jwk` is already set, so fetch them
-# here with a timeout and cache them: they only change when AWS rotates them.
+# Public keys pycognito uses to verify the tokens. Unless `pool_jwk` is already
+# set, pycognito downloads them at every login (a new Cognito object each
+# time), so fetch them here with our timeouts and cache them: they only change
+# when AWS rotates them.
 JWKS_URL = (
     f"https://cognito-idp.{REGION}.amazonaws.com/{USER_POOL_ID}/.well-known/jwks.json"
 )
@@ -76,12 +76,15 @@ AUTH_DATA_KEYS = ("username", "password", "token", "token_obtained_at", "token_l
 
 
 def login_with_srp(username, password):
-    "Log in and obtain the access token using Warrant (blocking)."
+    "Log in and obtain the access token with Cognito SRP (blocking)."
     try:
-        u = Cognito(USER_POOL_ID, CLIENT_ID, username=username, user_pool_region=REGION)
-        # warrant builds its boto3 client without timeouts; use one that has them
-        u.client = boto3.client(
-            "cognito-idp", region_name=REGION, config=COGNITO_CLIENT_CONFIG
+        # The only boto3 client of the login, unsigned and with our timeouts
+        u = Cognito(
+            USER_POOL_ID,
+            CLIENT_ID,
+            username=username,
+            user_pool_region=REGION,
+            botocore_config=COGNITO_CLIENT_CONFIG,
         )
         u.pool_jwk = _get_jwks()
         u.authenticate(password=password)
