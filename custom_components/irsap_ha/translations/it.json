@@ -143,6 +143,13 @@
       },
       "last_error": {
         "name": "Ultimo errore"
+      },
+      "connection": {
+        "name": "Connessione",
+        "state": {
+          "connected": "Connesso",
+          "disconnected": "Disconnesso"
+        }
       }
     }
   }

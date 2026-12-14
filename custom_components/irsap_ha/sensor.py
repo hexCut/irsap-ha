@@ -22,8 +22,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import topology
 from .device_manager import device_manager
+from .entity import OfflineUnavailableMixin
 from .ids import device_identifier, unique_id as make_unique_id
-from .shadow import device_values
+from .shadow import STATUS_CONNECTED, STATUS_DISCONNECTED, device_values
 from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)
@@ -147,6 +148,9 @@ SENSOR_DEVICE_FIELDS = {
     "rated_power": "_X_CPW",
     # Nominal electrical power: used only when _X_CPW is missing
     "nominal_power": "_NEP",
+    # Errors the cloud reports for the device, e.g. NoCommunicationError
+    # while the radiator is offline (#63)
+    "errors": "_ERR",
 }
 
 
@@ -331,14 +335,19 @@ def extract_device_info(
         # Zone values: the zone's own heat call (1 while the relay is on)
         device_info["heat_call"] = payload.get(base_key + "_CLL")
         device_info["enabled"] = payload.get(base_key + enb_suffix)
+        # Zone value: connected to the IRSAP cloud (2) or not (1), #63
+        device_info["status"] = payload.get(base_key + "_STA")
 
         devices_info.append(device_info)
 
     return devices_info
 
 
-class RadiatorCoordinatorEntity(CoordinatorEntity):
-    """Diagnostic sensor that refreshes its radiator's data from the coordinator."""
+class RadiatorCoordinatorEntity(OfflineUnavailableMixin, CoordinatorEntity):
+    """Diagnostic sensor that refreshes its radiator's data from the coordinator.
+
+    Unavailable while the radiator is offline, like its other entities.
+    """
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_has_entity_name = True
@@ -849,6 +858,77 @@ class PowerSensor(NumericRadiatorSensor):
     @property
     def extra_state_attributes(self):
         return {"rated_power": super().native_value}
+
+
+class ConnectionSensor(RadiatorCoordinatorEntity, SensorEntity):
+    """Whether the radiator is connected to the IRSAP cloud (#63).
+
+    Read from ``<zone>_STA``: 2 connected, 1 disconnected (no power or Wi-Fi);
+    unknown for any other value, kept as the ``status_code`` attribute. It
+    stays available while the radiator is offline, to say so.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["connected", "disconnected"]
+    _attr_translation_key = "connection"
+    _available_when_offline = True
+
+    STATES = {STATUS_CONNECTED: "connected", STATUS_DISCONNECTED: "disconnected"}
+
+    def __init__(self, coordinator, radiator, device, unique_id):
+        super().__init__(coordinator)
+        self._radiator = radiator
+        self._device = device
+        self._attr_unique_id = unique_id
+        self._last_state = self.native_value
+
+    @classmethod
+    def is_supported(cls, radiator):
+        return radiator.get("status") is not None
+
+    @property
+    def native_value(self):
+        return self.STATES.get(self._radiator.get("status"))
+
+    @property
+    def icon(self):
+        if self.native_value == "disconnected":
+            return "mdi:cloud-off-outline"
+        return "mdi:cloud-check-outline"
+
+    @property
+    def extra_state_attributes(self):
+        errors = self._radiator.get("errors") or []
+        return {
+            "status_code": self._radiator.get("status"),
+            "errors": [
+                error.get("code", error) if isinstance(error, dict) else error
+                for error in errors
+            ],
+            "last_update": self._radiator.get("last_update"),
+        }
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        super()._handle_coordinator_update()
+        state = self.native_value
+        if state != self._last_state:
+            _LOGGER.info(
+                f"{self._radiator['serial']}: {self._last_state} -> {state} "
+                f"(_STA={self._radiator.get('status')}, "
+                f"_ERR={self._radiator.get('errors')})"
+            )
+            self._last_state = state
+
+    @property
+    def device_info(self):
+        return {
+            "identifiers": {device_identifier(self._device.envID, self._radiator["zone"])},
+            "name": f"{self._radiator['serial']}",
+            "model": self._radiator.get("model", "Unknown Model"),
+            "manufacturer": "IRSAP",
+            "sw_version": self._radiator.get("firmware", "Unknown Firmware"),
+        }
 
 
 def _format_errors(errors):
@@ -1412,4 +1492,5 @@ SENSOR_TYPES = [
     (EnergySensor, "energy"),
     (HeatingTimeSensor, "heating_time"),
     (PowerSensor, "power"),
+    (ConnectionSensor, "connection"),
 ]
