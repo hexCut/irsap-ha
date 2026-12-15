@@ -1437,6 +1437,28 @@
       'unique_id': 'env-1_PTO_climate',
     }),
     dict({
+      'attributes': dict({
+        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Temperature offset',
+        <EntityStateAttribute.ICON: 'icon'>: 'mdi:thermometer',
+        <NumberEntityCapabilityAttribute.MAX: 'max'>: 10.0,
+        <NumberEntityCapabilityAttribute.MIN: 'min'>: -10.0,
+        <NumberEntityCapabilityAttribute.MODE: 'mode'>: <NumberMode.AUTO: 'auto'>,
+        <NumberEntityCapabilityAttribute.STEP: 'step'>: 0.5,
+        <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: <UnitOfTemperature.CELSIUS: '°C'>,
+      }),
+      'device': dict({
+        'manufacturer': 'IRSAP',
+        'model': 'RE',
+        'name': 'Bagno',
+        'sw_version': '3.22',
+      }),
+      'disabled_by': None,
+      'entity_category': <EntityCategory.CONFIG: 'config'>,
+      'entity_id': 'number.bagno_temperature_offset',
+      'state': '0.0',
+      'unique_id': 'env-1_PTO_temperature_offset_number',
+    }),
+    dict({
       'attributes': None,
       'device': dict({
         'manufacturer': 'IRSAP',

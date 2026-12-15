@@ -148,6 +148,11 @@
           "disconnected": "Disconnected"
         }
       }
+    },
+    "number": {
+      "temperature_offset": {
+        "name": "Temperature offset"
+      }
     }
   },
   "issues": {

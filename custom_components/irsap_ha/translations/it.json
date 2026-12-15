@@ -148,6 +148,11 @@
           "disconnected": "Disconnesso"
         }
       }
+    },
+    "number": {
+      "temperature_offset": {
+        "name": "Compensazione della temperatura"
+      }
     }
   },
   "issues": {
