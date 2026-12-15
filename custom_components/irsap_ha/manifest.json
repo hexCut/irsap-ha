@@ -8,5 +8,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/hexCut/irsap-ha/issues",
   "requirements": ["pycognito>=2024.5.1"],
-  "version": "1.7b5"
+  "version": "1.7b6"
 }
