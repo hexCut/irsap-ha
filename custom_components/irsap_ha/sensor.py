@@ -56,6 +56,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         )
 
         if device is not None:
+            _remove_retired_sensors(hass, device.envID, r["zone"])
             for sensor_cls, suffix in SENSOR_TYPES:
                 unique_id = make_unique_id(device.envID, r["zone"], suffix)
                 supported = sensor_cls.is_supported(r)
@@ -103,6 +104,24 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
 NOT_AVAILABLE = 65535
 
 
+# Read-only sensors removed in 1.7 (issue #70): the Child lock and Standby
+# switches and the Open window detection switch show the same settings
+RETIRED_SENSOR_SUFFIXES = ("lock", "standby", "openwindow_enabled")
+
+
+def _remove_retired_sensors(hass, env_id, zone):
+    """Delete a radiator's retired sensors from the entity registry, so they
+    don't stay behind as "no longer provided" entities."""
+    registry = er.async_get(hass)
+    for suffix in RETIRED_SENSOR_SUFFIXES:
+        entity_id = registry.async_get_entity_id(
+            "sensor", DOMAIN, make_unique_id(env_id, zone, suffix)
+        )
+        if entity_id is not None:
+            _LOGGER.info(f"Removing {entity_id}: replaced by a switch in 1.7")
+            registry.async_remove(entity_id)
+
+
 def _sync_disabled_state(hass, unique_id, supported):
     """Disable an existing sensor the radiator doesn't support, and re-enable it
     once it does. Only entities disabled by the integration are re-enabled:
@@ -132,15 +151,12 @@ SENSOR_DEVICE_FIELDS = {
     "ip_address": "_X_ipAddress",
     "pilote_enable": "_X_filPiloteEnabled",
     "pilote_status": "_X_filPiloteStatus",
-    "standby": "_X_standby",
-    "open_window_enabled": "_X_OpenWindowSensorEnabled",
     "openwindow_detected": "_X_OpenWindowDetected",
     "openwindow_offset": "_X_OpenWindowSensorOffTime",
     "temperature_offset": "_X_temperatureSensorOffset",
     "hysteresis": "_X_hysteresis",
     "voc": "_X_vocValue",
     "co2": "_X_co2Value",
-    "lock": "_X_lock",
     # Lifetime counters and rated power; on a towel warmer (fw 3.22)
     # _LEC == _X_LCA * _X_CPW / 3600, i.e. Wh from heating seconds at rated W
     "energy": "_LEC",
@@ -195,15 +211,12 @@ def extract_device_info(
     ip_keys = []
     pilote_enb_keys = []
     pilote_sta_keys = []
-    stand_keys = []
-    openwin_enab_keys = []
     openwin_dect_keys = []
     openwin_off_keys = []
     temp_off_keys = []
     hyst_keys = []
     voc_keys = []
     co2_keys = []
-    lock_keys = []
     aiq_keys = []
 
     def find_device_keys(obj):
@@ -237,10 +250,6 @@ def extract_device_info(
                         pilote_enb_keys.append((key, value))
                     elif key.endswith("_X_filPiloteStatus"):
                         pilote_sta_keys.append((key, value))
-                    elif key.endswith("_X_standby"):
-                        stand_keys.append((key, value))
-                    elif key.endswith("_X_OpenWindowSensorEnabled"):
-                        openwin_enab_keys.append((key, value))
                     elif key.endswith("_X_OpenWindowDetected"):
                         openwin_dect_keys.append((key, value))
                     elif key.endswith("_X_OpenWindowSensorOffTime"):
@@ -253,8 +262,6 @@ def extract_device_info(
                         voc_keys.append((key, value))
                     elif key.endswith("_X_co2Value"):
                         co2_keys.append((key, value))
-                    elif key.endswith("_X_lock"):
-                        lock_keys.append((key, value))
                     elif key.endswith("_AIQ"):
                         aiq_keys.append((key, value))
 
@@ -303,10 +310,6 @@ def extract_device_info(
             device_info["pilote_enable"] = pilote_enb_keys[i][1]
         if i < len(pilote_sta_keys):
             device_info["pilote_status"] = pilote_sta_keys[i][1]
-        if i < len(stand_keys):
-            device_info["standby"] = stand_keys[i][1]
-        if i < len(openwin_enab_keys):
-            device_info["open_window_enabled"] = openwin_enab_keys[i][1]
         if i < len(openwin_dect_keys):
             device_info["openwindow_detected"] = openwin_dect_keys[i][1]
         if i < len(openwin_off_keys):
@@ -319,8 +322,6 @@ def extract_device_info(
             device_info["voc"] = voc_keys[i][1]
         if i < len(co2_keys):
             device_info["co2"] = co2_keys[i][1]
-        if i < len(lock_keys):
-            device_info["lock"] = lock_keys[i][1]
         if i < len(aiq_keys):
             device_info["aiq"] = aiq_keys[i][1]
 
@@ -536,48 +537,6 @@ class PiloteStatusSensor(BaseRadiatorSensor):
         return "Unknown"  # Default if status is not available
 
 
-class StandbySensor(BaseRadiatorSensor):
-
-    def __init__(self, coordinator, radiator, device, unique_id):
-        super().__init__(
-            coordinator, radiator, device, unique_id, "standby", "mdi:sleep", "standby"
-        )
-
-    @property
-    def native_value(self):
-        """Return 'Yes' if standby feature is active (1), otherwise 'No' (0)."""
-        status = self._radiator.get("standby", None)
-        if status == 1:
-            return "Yes"
-        elif status == 0:
-            return "No"
-        return "Unknown"  # Default if status is not available
-
-
-class OpenWindowEnabledSensor(BaseRadiatorSensor):
-
-    def __init__(self, coordinator, radiator, device, unique_id):
-        super().__init__(
-            coordinator,
-            radiator,
-            device,
-            unique_id,
-            "open_window_enabled",
-            "mdi:window-open",
-            "open_window_enabled",
-        )
-
-    @property
-    def native_value(self):
-        """Return 'Enabled' if open window feature is active (1), otherwise 'Disabled' (0)."""
-        status = self._radiator.get("open_window_enabled", None)
-        if status == 1:
-            return "Enabled"
-        elif status == 0:
-            return "Disabled"
-        return "Unknown"  # Default if status is not available
-
-
 class OpenWindowOffsetSensor(NumericRadiatorSensor):
     """How long the radiator stays off after detecting an open window."""
 
@@ -724,24 +683,6 @@ class LastUpdateSensor(RadiatorCoordinatorEntity, SensorEntity):
             "manufacturer": "IRSAP",
             "sw_version": self._radiator.get("firmware", "Unknown Firmware"),
         }
-
-
-class LockSensor(BaseRadiatorSensor):
-
-    def __init__(self, coordinator, radiator, device, unique_id):
-        super().__init__(
-            coordinator, radiator, device, unique_id, "child_lock", "mdi:lock", "lock"
-        )
-
-    @property
-    def native_value(self):
-        """Return 'Locked' if child lock is active (1), otherwise 'Unlocked' (0)."""
-        lock_status = self._radiator.get("lock", None)
-        if lock_status == 1:
-            return "Locked"
-        elif lock_status == 0:
-            return "Unlocked"
-        return "Unknown"  # Default value if lock status is not available
 
 
 class AIQSensor(BaseRadiatorSensor):
@@ -1053,7 +994,7 @@ class LinkedDeviceSensor(LinkedDeviceEntity, SensorEntity):
 
 class LinkedDeviceEnabledSensor(LinkedDeviceEntity, SensorEntity):
     """A 0/1 feature flag of a valve or ambient sensor, shown as Enabled/Disabled
-    (same convention as the existing OpenWindowEnabledSensor for Wi-Fi radiators)."""
+    (same convention as the radiators' Enabled/Disabled sensors)."""
 
     def __init__(
         self,
@@ -1479,15 +1420,12 @@ SENSOR_TYPES = [
     (WifiSignalSensor, "wifi_signal"),
     (PiloteEnableSensor, "pilote_enable"),
     (PiloteStatusSensor, "pilote_status"),
-    (StandbySensor, "standby"),
-    (OpenWindowEnabledSensor, "openwindow_enabled"),
     (OpenWindowOffsetSensor, "openwindow_offset"),
     (TemperatureOffsetSensor, "temperature_offset"),
     (HysteresisSensor, "hysteresis"),
     (VocSensor, "voc"),
     (Co2Sensor, "co2"),
     (OpenWindowDetectedSensor, "openwindow_detected"),
-    (LockSensor, "lock"),
     (AIQSensor, "aiq"),
     (EnergySensor, "energy"),
     (HeatingTimeSensor, "heating_time"),
