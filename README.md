@@ -141,11 +141,15 @@ Each radiator that reports them gets three switches, under *Configuration* on th
 - **Standby**: the radiator is switched off to save energy (purple LED) and ignores the app and its own buttons until standby is turned off again.
 - **Open Window Detection**: when the room temperature drops suddenly, the radiator switches off for 30 minutes.
 
+It also gets a **Temperature offset** number, from −10 to +10 °C in 0.5 °C steps: a correction added to the temperature the radiator measures, for a radiator that reads too warm or too cold.
+
 They change the same settings as the IRSAP NOW app, and changes made in the app show up in Home Assistant at the next update.
 
 Radiators that support it also get an **Identify** button, under *Diagnostic*: the radiator's LED blinks (1 s on, 1 s off) for about 5 minutes, to tell which radiator is which.
 
 Up to 1.6, read-only *Child Lock*, *Standby* and *Open Window Enabled* sensors showed the same settings. 1.7 removes them: an automation or dashboard that used them must use the switches instead.
+
+The read-only *Temperature offset* sensor shows the same value as the number. It is kept in 1.7 and will be removed in 1.8: if an automation or dashboard uses it, switch it to the number.
 
 ### Renaming rooms
 
