@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from homeassistant.components.climate import DATA_COMPONENT
 from homeassistant.const import UnitOfTemperature
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -107,10 +108,11 @@ async def test_missing_temperature_keeps_last_value(
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61 * (i + 1)))
         await hass.async_block_till_done()
     assert hass.states.get(ENTITY).attributes["current_temperature"] == 21.5
-    from homeassistant.components import persistent_notification
-
-    notifications = persistent_notification._async_get_or_create_notifications(hass)
-    assert "radiator_Bagno Radiator_temperature_warning" in notifications
+    # Repairs instead of a persistent notification (#63)
+    issue = ir.async_get(hass).async_get_issue(
+        "irsap_ha", "missing_temperature_env-1_PTO"
+    )
+    assert issue is not None
 
 
 async def test_set_temperature_keeps_hvac_mode_off(

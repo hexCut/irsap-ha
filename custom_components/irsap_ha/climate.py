@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import time
-from homeassistant.components import persistent_notification
 from homeassistant.components.climate import (
     ATTR_HVAC_MODE,
     ClimateEntity,
@@ -39,9 +38,6 @@ from .hvac_action import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-# Aggiornamenti consecutivi senza temperatura prima di avvisare l'utente
-MISSING_TEMPERATURE_NOTIFY_AFTER = 3
 
 
 async def async_setup_entry(
@@ -192,7 +188,6 @@ class RadiatorClimate(OfflineUnavailableMixin, CoordinatorEntity, ClimateEntity)
         # Dopo un comando lo shadow nel cloud può essere ancora quello vecchio:
         # fino a questo istante gli aggiornamenti del coordinator vengono ignorati
         self._ignore_updates_until = 0.0
-        self._missing_temperature_count = 0
         self._serial_number = radiator.get("mac")
         self._sw_version = radiator.get("firmware")
         self._model = radiator.get("model")
@@ -636,26 +631,8 @@ class RadiatorClimate(OfflineUnavailableMixin, CoordinatorEntity, ClimateEntity)
                     f"-> {self._attr_hvac_action}"
                 )
 
-        # Se la temperatura manca per più aggiornamenti di fila, avvisa l'utente
-        # (resta l'ultima temperatura valida)
-        notification_id = f"radiator_{self._log_name}_temperature_warning"
-        if tmp_value is None:
-            self._missing_temperature_count += 1
-            _LOGGER.debug(
-                f"Temperature is None for {self._log_name} "
-                f"({self._missing_temperature_count} updates in a row)"
-            )
-            if self._missing_temperature_count >= MISSING_TEMPERATURE_NOTIFY_AFTER:
-                persistent_notification.async_create(
-                    self.hass,
-                    "Temperature is set to previous state due to an invalid value received (None). Please check the device and try to reset it.",
-                    title=f"Device {self._log_name} Issue",
-                    notification_id=notification_id,
-                )
-        else:
-            if self._missing_temperature_count >= MISSING_TEMPERATURE_NOTIFY_AFTER:
-                persistent_notification.async_dismiss(self.hass, notification_id)
-            self._missing_temperature_count = 0
+        # Without a temperature the last valid one stays; the repair for a
+        # missing temperature is raised by issues.RadiatorIssues (#63)
 
         # Controlla e aggiorna modalità di funzionamento (es. HEAT, OFF)
         if enb_key is not None and enb_key in desired_payload:
