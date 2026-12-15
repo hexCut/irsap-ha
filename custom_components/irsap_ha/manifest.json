@@ -2,11 +2,11 @@
   "domain": "irsap_ha",
   "name": "IRSAP NOW Integration",
   "codeowners": ["@hexCut", "@valerix85", "@Sim0cYz"],
-  "config_flow": true,  
+  "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/hexCut/irsap-ha/wiki",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/hexCut/irsap-ha/issues",
-  "requirements": ["warrant"],
-  "version": "1.7b4"
+  "requirements": ["pycognito>=2024.5.1"],
+  "version": "1.7b5"
 }

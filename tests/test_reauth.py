@@ -35,10 +35,7 @@ def _reauth_flows(hass):
     "code", ["NotAuthorizedException", "UserNotFoundException"]
 )
 def test_rejected_credentials_raise(code):
-    with (
-        patch.object(auth, "Cognito") as cognito,
-        patch.object(auth.boto3, "client"),
-    ):
+    with patch.object(auth, "Cognito") as cognito:
         cognito.return_value.authenticate.side_effect = _client_error(code)
         with pytest.raises(IrsapAuthError):
             auth.login_with_srp("u", "p")
@@ -50,10 +47,7 @@ def test_rejected_credentials_raise(code):
 )
 def test_other_errors_are_transient(error):
     """Throttling or network problems don't ask the user to re-authenticate."""
-    with (
-        patch.object(auth, "Cognito") as cognito,
-        patch.object(auth.boto3, "client"),
-    ):
+    with patch.object(auth, "Cognito") as cognito:
         cognito.return_value.authenticate.side_effect = error
         assert auth.login_with_srp("u", "p") is None
 
