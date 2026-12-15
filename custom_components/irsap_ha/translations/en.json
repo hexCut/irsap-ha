@@ -84,9 +84,6 @@
       "pilote_status": {
         "name": "Pilote status"
       },
-      "standby": {
-        "name": "Standby (status)"
-      },
       "open_window_enabled": {
         "name": "Open window enabled"
       },

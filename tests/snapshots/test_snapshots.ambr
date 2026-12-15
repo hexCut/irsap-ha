@@ -105,23 +105,6 @@
       'unique_id': 'env-1_PTO_co2',
     }),
     dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Child lock (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:lock',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'Unknown Model',
-        'name': 'Bagno',
-        'sw_version': 'Unknown Firmware',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_child_lock_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_PTO_lock',
-    }),
-    dict({
       'attributes': None,
       'device': dict({
         'manufacturer': 'IRSAP',
@@ -235,23 +218,6 @@
     }),
     dict({
       'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Open window enabled',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-open',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'Unknown Model',
-        'name': 'Bagno',
-        'sw_version': 'Unknown Firmware',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_open_window_enabled',
-      'state': 'Unknown',
-      'unique_id': 'env-1_PTO_openwindow_enabled',
-    }),
-    dict({
-      'attributes': dict({
         <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
         <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Open window off time',
         <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-closed',
@@ -337,23 +303,6 @@
       'entity_id': 'sensor.bagno_signal_strength',
       'state': 'unknown',
       'unique_id': 'env-1_PTO_wifi_signal',
-    }),
-    dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Standby (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:sleep',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'Unknown Model',
-        'name': 'Bagno',
-        'sw_version': 'Unknown Firmware',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_standby_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_PTO_standby',
     }),
     dict({
       'attributes': dict({
@@ -528,23 +477,6 @@
       'unique_id': 'env-1_PTO_co2',
     }),
     dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Child lock (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:lock',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'Unknown Model',
-        'name': 'Bagno',
-        'sw_version': 'Unknown Firmware',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_child_lock_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_PTO_lock',
-    }),
-    dict({
       'attributes': None,
       'device': dict({
         'manufacturer': 'IRSAP',
@@ -658,23 +590,6 @@
     }),
     dict({
       'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Open window enabled',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-open',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'Unknown Model',
-        'name': 'Bagno',
-        'sw_version': 'Unknown Firmware',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_open_window_enabled',
-      'state': 'Unknown',
-      'unique_id': 'env-1_PTO_openwindow_enabled',
-    }),
-    dict({
-      'attributes': dict({
         <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
         <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Open window off time',
         <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-closed',
@@ -763,23 +678,6 @@
     }),
     dict({
       'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Standby (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:sleep',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'Unknown Model',
-        'name': 'Bagno',
-        'sw_version': 'Unknown Firmware',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_standby_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_PTO_standby',
-    }),
-    dict({
-      'attributes': dict({
         <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Temperature offset',
         <EntityStateAttribute.ICON: 'icon'>: 'mdi:thermometer',
         <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.MEASUREMENT: 'measurement'>,
@@ -838,23 +736,6 @@
       'entity_id': 'sensor.camera_carbon_dioxide',
       'state': None,
       'unique_id': 'env-1_Cam_co2',
-    }),
-    dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Camera Child lock (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:lock',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'SYS',
-        'name': 'Camera',
-        'sw_version': '1.24',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.camera_child_lock_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_Cam_lock',
     }),
     dict({
       'attributes': None,
@@ -970,23 +851,6 @@
     }),
     dict({
       'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Camera Open window enabled',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-open',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'SYS',
-        'name': 'Camera',
-        'sw_version': '1.24',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.camera_open_window_enabled',
-      'state': 'Unknown',
-      'unique_id': 'env-1_Cam_openwindow_enabled',
-    }),
-    dict({
-      'attributes': dict({
         <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
         <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Camera Open window off time',
         <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-closed',
@@ -1072,23 +936,6 @@
       'entity_id': 'sensor.camera_signal_strength',
       'state': 'unknown',
       'unique_id': 'env-1_Cam_wifi_signal',
-    }),
-    dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Camera Standby (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:sleep',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'SYS',
-        'name': 'Camera',
-        'sw_version': '1.24',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.camera_standby_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_Cam_standby',
     }),
     dict({
       'attributes': dict({
@@ -1618,23 +1465,6 @@
       'unique_id': 'env-1_PTO_co2',
     }),
     dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Child lock (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:lock',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Bagno',
-        'sw_version': '3.22',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_child_lock_status',
-      'state': 'Unlocked',
-      'unique_id': 'env-1_PTO_lock',
-    }),
-    dict({
       'attributes': None,
       'device': dict({
         'manufacturer': 'IRSAP',
@@ -1760,23 +1590,6 @@
     }),
     dict({
       'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Open window enabled',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-open',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Bagno',
-        'sw_version': '3.22',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_open_window_enabled',
-      'state': 'Enabled',
-      'unique_id': 'env-1_PTO_openwindow_enabled',
-    }),
-    dict({
-      'attributes': dict({
         <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
         <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Open window off time',
         <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-closed',
@@ -1869,23 +1682,6 @@
       'entity_id': 'sensor.bagno_signal_strength',
       'state': '-61',
       'unique_id': 'env-1_PTO_wifi_signal',
-    }),
-    dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Standby (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:sleep',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Bagno',
-        'sw_version': '3.22',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_standby_status',
-      'state': 'No',
-      'unique_id': 'env-1_PTO_standby',
     }),
     dict({
       'attributes': dict({
@@ -2070,23 +1866,6 @@
       'unique_id': 'env-1_AAA_co2',
     }),
     dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Child lock (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:lock',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Bagno',
-        'sw_version': '1.0',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_child_lock_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_AAA_lock',
-    }),
-    dict({
       'attributes': None,
       'device': dict({
         'manufacturer': 'IRSAP',
@@ -2200,23 +1979,6 @@
     }),
     dict({
       'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Open window enabled',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-open',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Bagno',
-        'sw_version': '1.0',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_open_window_enabled',
-      'state': 'Unknown',
-      'unique_id': 'env-1_AAA_openwindow_enabled',
-    }),
-    dict({
-      'attributes': dict({
         <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
         <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Open window off time',
         <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-closed',
@@ -2305,23 +2067,6 @@
     }),
     dict({
       'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Standby (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:sleep',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Bagno',
-        'sw_version': '1.0',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.bagno_standby_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_AAA_standby',
-    }),
-    dict({
-      'attributes': dict({
         <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bagno Temperature offset',
         <EntityStateAttribute.ICON: 'icon'>: 'mdi:thermometer',
         <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.MEASUREMENT: 'measurement'>,
@@ -2389,23 +2134,6 @@
       'entity_id': 'sensor.camera_carbon_dioxide',
       'state': '650',
       'unique_id': 'env-1_BBB_co2',
-    }),
-    dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Camera Child lock (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:lock',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Camera',
-        'sw_version': '2.0',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.camera_child_lock_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_BBB_lock',
     }),
     dict({
       'attributes': None,
@@ -2521,23 +2249,6 @@
     }),
     dict({
       'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Camera Open window enabled',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-open',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Camera',
-        'sw_version': '2.0',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.camera_open_window_enabled',
-      'state': 'Unknown',
-      'unique_id': 'env-1_BBB_openwindow_enabled',
-    }),
-    dict({
-      'attributes': dict({
         <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
         <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Camera Open window off time',
         <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-closed',
@@ -2623,23 +2334,6 @@
       'entity_id': 'sensor.camera_signal_strength',
       'state': '-70',
       'unique_id': 'env-1_BBB_wifi_signal',
-    }),
-    dict({
-      'attributes': dict({
-        <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Camera Standby (status)',
-        <EntityStateAttribute.ICON: 'icon'>: 'mdi:sleep',
-      }),
-      'device': dict({
-        'manufacturer': 'IRSAP',
-        'model': 'RE',
-        'name': 'Camera',
-        'sw_version': '2.0',
-      }),
-      'disabled_by': None,
-      'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-      'entity_id': 'sensor.camera_standby_status',
-      'state': 'Unknown',
-      'unique_id': 'env-1_BBB_standby',
     }),
     dict({
       'attributes': dict({

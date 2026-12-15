@@ -96,7 +96,7 @@ The radiator updates its heat call within seconds, shown at the next update. It 
 
 ### Diagnostic sensors
 
-Each radiator also has diagnostic sensors (Wi-Fi signal, IP address, last update, hysteresis, temperature offset, open window, pilot wire, child lock, heating time and, on the models that have them, CO2, VOC and air quality). They are listed under *Diagnostic* on the device page and are refreshed with the rest of the data.
+Each radiator also has diagnostic sensors (Wi-Fi signal, IP address, last update, hysteresis, temperature offset, open window, pilot wire, heating time and, on the models that have them, CO2, VOC and air quality). They are listed under *Diagnostic* on the device page and are refreshed with the rest of the data.
 
 - Values have proper units: Wi-Fi in dBm, hysteresis and temperature offset in °C, open-window off time in minutes, CO2 in ppm.
 - A measurement the radiator doesn't have (the cloud reports `65535` or nothing) is created **disabled**, so it doesn't clutter the UI. If the radiator later reports a real value, the sensor is enabled again automatically. A sensor you disabled yourself is never re-enabled.
@@ -145,7 +145,7 @@ They change the same settings as the IRSAP NOW app, and changes made in the app 
 
 Radiators that support it also get an **Identify** button, under *Diagnostic*: the radiator's LED blinks (1 s on, 1 s off) for about 5 minutes, to tell which radiator is which.
 
-The read-only *Child Lock*, *Standby* and *Open Window Enabled* sensors show the same settings. They are kept in the 1.6 betas and will be removed in 1.7: if an automation or dashboard uses them, switch it to the new switches.
+Up to 1.6, read-only *Child Lock*, *Standby* and *Open Window Enabled* sensors showed the same settings. 1.7 removes them: an automation or dashboard that used them must use the switches instead.
 
 ### Renaming rooms
 

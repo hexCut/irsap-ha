@@ -84,9 +84,6 @@
       "pilote_status": {
         "name": "Stato filo pilota"
       },
-      "standby": {
-        "name": "Standby (stato)"
-      },
       "open_window_enabled": {
         "name": "Rilevamento finestra aperta abilitato"
       },
