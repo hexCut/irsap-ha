@@ -137,7 +137,7 @@ Tested on RE towel warmers, firmware 3.22. Owners of other models: please attach
 
 Each radiator that reports them gets three switches, under *Configuration* on the device page:
 
-- **Child Lock**: the radiator's +/− buttons stop working (they beep twice).
+- **Child Lock**: the radiator's +/− buttons stop working: pressing them only gives a series of beeps.
 - **Standby**: the radiator is switched off to save energy (purple LED) and ignores the app and its own buttons until standby is turned off again.
 - **Open Window Detection**: when the room temperature drops suddenly, the radiator switches off for 30 minutes.
 
