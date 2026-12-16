@@ -2,7 +2,7 @@
 
 Verified on a real radiator (fw 3.22): the radiator accepts these values
 from the cloud and applies them (it rewrites the shadow itself):
-- child lock: +/- on the radiator beep twice and do nothing;
+- child lock: +/- on the radiator only give a series of beeps and do nothing;
 - standby: purple LED, the radiator stops heating and ignores app and keys;
 - open window detection: the switch in the IRSAP NOW app follows.
 """
