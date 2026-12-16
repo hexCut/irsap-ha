@@ -3,12 +3,16 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+from homeassistant.components.climate import DATA_COMPONENT
+from homeassistant.const import UnitOfTemperature
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.irsap_ha.climate import RadiatorClimate
 from custom_components.irsap_ha.const import WRITE_SETTLE_TIME
 
-ENTITY = "climate.bagno_radiator"
+ENTITY = "climate.bagno"
 
 
 async def _setup(hass, entry):
@@ -104,10 +108,11 @@ async def test_missing_temperature_keeps_last_value(
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61 * (i + 1)))
         await hass.async_block_till_done()
     assert hass.states.get(ENTITY).attributes["current_temperature"] == 21.5
-    from homeassistant.components import persistent_notification
-
-    notifications = persistent_notification._async_get_or_create_notifications(hass)
-    assert "radiator_Bagno Radiator_temperature_warning" in notifications
+    # Repairs instead of a persistent notification (#63)
+    issue = ir.async_get(hass).async_get_issue(
+        "irsap_ha", "missing_temperature_env-1_PTO"
+    )
+    assert issue is not None
 
 
 async def test_set_temperature_keeps_hvac_mode_off(
@@ -131,3 +136,59 @@ async def test_set_temperature_keeps_hvac_mode_off(
     state = hass.states.get(ENTITY)
     assert state.state == "off"
     assert state.attributes["temperature"] == 24
+
+
+async def test_set_temperature_with_hvac_mode(
+    hass, config_entry, mock_login, mock_get_shadow, mock_update_shadow, shadow
+):
+    """set_temperature with hvac_mode applies both: setpoint first, then mode."""
+    shadow["state"]["desired"]["PTO_ENB"] = 0
+    await _setup(hass, config_entry)
+    assert hass.states.get(ENTITY).state == "off"
+
+    with patch("custom_components.irsap_ha.climate.asyncio.sleep", _no_sleep):
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {"entity_id": ENTITY, "temperature": 24, "hvac_mode": "heat"},
+            blocking=True,
+        )
+
+    assert mock_update_shadow.call_count == 2
+    first = mock_update_shadow.call_args_list[0].args[3]["state"]["desired"]
+    second = mock_update_shadow.call_args_list[1].args[3]["state"]["desired"]
+    assert first["PTO_MSP"]["p"]["v"] == 240
+    assert first["PTO_ENB"] == 0  # the setpoint write leaves _ENB alone
+    assert second["PTO_ENB"] == 1
+    state = hass.states.get(ENTITY)
+    assert state.state == "heat"
+    assert state.attributes["temperature"] == 24
+
+
+async def test_native_temperature_members(
+    hass, config_entry, mock_login, mock_get_shadow
+):
+    """The entity provides the native_ temperature members itself.
+
+    From Home Assistant 2026.11 an entity providing only temperature_unit,
+    current_temperature and target_temperature logs a deprecation warning
+    (they stop working in 2027.11) and Home Assistant serves the native_ names
+    through a fallback. Older versions still read the old names, so they stay
+    as aliases with the same values.
+    """
+    for name in (
+        "native_temperature_unit",
+        "native_current_temperature",
+        "native_target_temperature",
+    ):
+        # A property of the class, not Home Assistant's fallback
+        assert isinstance(vars(RadiatorClimate).get(name), property)
+
+    await _setup(hass, config_entry)
+    entity = hass.data[DATA_COMPONENT].get_entity(ENTITY)
+    assert entity.native_temperature_unit == UnitOfTemperature.CELSIUS
+    assert entity.native_current_temperature == 21.5
+    assert entity.native_target_temperature == 20.0
+    assert entity.temperature_unit == entity.native_temperature_unit
+    assert entity.current_temperature == entity.native_current_temperature
+    assert entity.target_temperature == entity.native_target_temperature

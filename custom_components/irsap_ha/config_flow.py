@@ -1,6 +1,6 @@
 import logging
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.data_entry_flow import FlowResult
 import voluptuous as vol
@@ -21,7 +21,7 @@ _LOGGER = logging.getLogger(__name__)
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     "Handle a config flow for radiators integration."
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self):
         # Credenziali e case dell'account tra il passo "user" e "environment"

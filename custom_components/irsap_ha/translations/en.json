@@ -48,5 +48,136 @@
     "error": {
       "invalid_credentials": "Login failed: check username and password."
     }
+  },
+  "entity": {
+    "climate": {
+      "radiator": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "manual": "Manual",
+              "schedule": "Schedule"
+            }
+          }
+        }
+      }
+    },
+    "light": {
+      "led": {
+        "name": "LED"
+      }
+    },
+    "switch": {
+      "child_lock": {
+        "name": "Child lock"
+      },
+      "standby": {
+        "name": "Standby"
+      },
+      "open_window_detection": {
+        "name": "Open window detection"
+      }
+    },
+    "sensor": {
+      "ip_address": {
+        "name": "IP address"
+      },
+      "last_update": {
+        "name": "Last update"
+      },
+      "pilote_enable": {
+        "name": "Pilote enable"
+      },
+      "pilote_status": {
+        "name": "Pilote status"
+      },
+      "open_window_enabled": {
+        "name": "Open window enabled"
+      },
+      "open_window_off_time": {
+        "name": "Open window off time"
+      },
+      "temperature_offset": {
+        "name": "Temperature offset"
+      },
+      "hysteresis": {
+        "name": "Hysteresis"
+      },
+      "voc": {
+        "name": "VOC"
+      },
+      "open_window_detected": {
+        "name": "Open window detected"
+      },
+      "child_lock": {
+        "name": "Child lock (status)"
+      },
+      "air_quality": {
+        "name": "Air quality"
+      },
+      "heating_time": {
+        "name": "Heating time"
+      },
+      "battery_voltage": {
+        "name": "Battery voltage"
+      },
+      "rssi": {
+        "name": "RSSI"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "setpoint_temperature": {
+        "name": "Setpoint temperature"
+      },
+      "water_temperature": {
+        "name": "Water temperature"
+      },
+      "valve_opening": {
+        "name": "Valve opening"
+      },
+      "anti_whistle": {
+        "name": "Anti-whistle"
+      },
+      "humidity": {
+        "name": "Humidity"
+      },
+      "voc_level": {
+        "name": "VOC level"
+      },
+      "last_error": {
+        "name": "Last error"
+      },
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "Connected",
+          "disconnected": "Disconnected"
+        }
+      }
+    },
+    "number": {
+      "temperature_offset": {
+        "name": "Temperature offset"
+      }
+    }
+  },
+  "issues": {
+    "radiator_offline": {
+      "title": "{name} is offline",
+      "description": "{name} is not connected to the IRSAP cloud: it last reported at {last_seen}. Check that it has power and that it reaches your Wi-Fi.\n\nIts entities are unavailable until it reconnects; then this message goes away by itself."
+    },
+    "radiator_error": {
+      "title": "{name} reports an error",
+      "description": "{name} is connected to the IRSAP cloud but reports: {errors}. Check the radiator in the IRSAP NOW app.\n\nThis message goes away by itself when the error is cleared."
+    },
+    "missing_temperature": {
+      "title": "{name} doesn't report the room temperature",
+      "description": "{name} is connected to the IRSAP cloud but hasn't reported the room temperature since {since}. Home Assistant keeps showing the last reading ({temperature}).\n\nIf it doesn't come back, check the radiator in the IRSAP NOW app, or turn it off and on again. This message goes away by itself when the temperature is reported again."
+    },
+    "cloud_unreachable": {
+      "title": "IRSAP cloud not reachable",
+      "description": "The IRSAP cloud hasn't answered for {home} since {since}. The radiators' entities are unavailable until it answers again.\n\nCheck Home Assistant's internet connection, and whether the IRSAP NOW app works. This message goes away by itself."
+    }
   }
 }

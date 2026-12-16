@@ -1,26 +1,35 @@
 import asyncio
 import logging
 import time
-from homeassistant.components import persistent_notification
 from homeassistant.components.climate import (
+    ATTR_HVAC_MODE,
     ClimateEntity,
     HVACAction,
     HVACMode,
 )
 from homeassistant.components.climate.const import ClimateEntityFeature
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers.entity_platform import (
     AddEntitiesCallback,
 )
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, WRITE_SETTLE_TIME
-from .api import async_fetch_shadow, async_update_shadow
+from .api import (
+    async_fetch_shadow,
+    async_update_shadow,
+    remember_write,
+    serialize_writes,
+)
 import json
-import re
 from .device import RadiatorDevice
+from .entity import OfflineUnavailableMixin
+from .ids import device_identifier, unique_id
 from .shadow import device_values
 from .device_manager import device_manager
+from . import modes
 from .hvac_action import (
     compute_hvac_action,
     get_hysteresis,
@@ -29,9 +38,6 @@ from .hvac_action import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-# Aggiornamenti consecutivi senza temperatura prima di avvisare l'utente
-MISSING_TEMPERATURE_NOTIFY_AFTER = 3
 
 
 async def async_setup_entry(
@@ -50,7 +56,9 @@ async def async_setup_entry(
         device = RadiatorDevice(r, envID)
         device_manager.add_device(device)  # Aggiungi il dispositivo al manager
         entities.append(
-            RadiatorClimate(coordinator, r, envID, unique_id=f"{r['serial']}_climate")
+            RadiatorClimate(
+                coordinator, r, envID, unique_id=unique_id(envID, r["zone"], "climate")
+            )
         )
     async_add_entities(entities)
 
@@ -124,6 +132,7 @@ def extract_device_info(
     # Associa ogni _NAM ai suoi corrispondenti attributi in ordine di apparizione
     for i, (nam_key, device_info) in enumerate(nam_keys):
         base_key = nam_key[: -len(nam_suffix)]
+        device_info["zone"] = base_key
         corresponding_tmp_key = base_key + tmp_suffix
         corresponding_enb_key = base_key + enb_suffix
 
@@ -158,24 +167,19 @@ def extract_device_info(
     return devices_info
 
 
-def find_device_key_by_name(payload, device_name, nam_suffix="_NAM"):
-    "Trova la chiave del dispositivo in base al nome."
-    for key, value in payload.items():
-        if key.endswith(nam_suffix) and value == device_name:
-            return key[
-                : -len(nam_suffix)
-            ]  # Restituisce il prefisso del dispositivo (es. 'PCM', 'PTO')
-    return None
-
-
-class RadiatorClimate(CoordinatorEntity, ClimateEntity):
+class RadiatorClimate(OfflineUnavailableMixin, CoordinatorEntity, ClimateEntity):
     "Representation of a radiator climate entity."
 
     def __init__(self, coordinator, radiator, envID, unique_id):
         super().__init__(coordinator)
         self._radiator = radiator
         self._device = RadiatorDevice(radiator, envID)
-        self._attr_name = f"{radiator['serial']} Radiator"
+        # Main feature of the device: the entity takes the device name
+        self._attr_has_entity_name = True
+        self._attr_name = None
+        # Zone name used to find the zone in the shadow, and name for the logs
+        self._zone_name = radiator["serial"]
+        self._log_name = f"{radiator['serial']} Radiator"
         self._attr_unique_id = unique_id
         self._current_temperature = radiator.get("temperature", 0)
         self._target_temperature = 18.0  # Imposta una temperatura target predefinita
@@ -184,7 +188,6 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
         # Dopo un comando lo shadow nel cloud può essere ancora quello vecchio:
         # fino a questo istante gli aggiornamenti del coordinator vengono ignorati
         self._ignore_updates_until = 0.0
-        self._missing_temperature_count = 0
         self._serial_number = radiator.get("mac")
         self._sw_version = radiator.get("firmware")
         self._model = radiator.get("model")
@@ -215,10 +218,16 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
             ClimateEntityFeature.TARGET_TEMPERATURE
             | ClimateEntityFeature.TURN_ON
             | ClimateEntityFeature.TURN_OFF
+            | ClimateEntityFeature.PRESET_MODE
         )
+        # Nomi dei preset (manuale / programmata) tradotti
+        self._attr_translation_key = "radiator"
+        self._attr_preset_mode = modes.PRESET_MANUAL
+        self._attr_preset_modes = [modes.PRESET_MANUAL]
+        self._temporary_until = None
 
         _LOGGER.debug(
-            f"Initialized {self._attr_name} with state {self._attr_hvac_mode}"
+            f"Initialized {self._log_name} with state {self._attr_hvac_mode}"
         )
 
     @property
@@ -232,29 +241,32 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
         return 32  # Temperatura massima di 32 gradi
 
     @property
-    def name(self):
-        "Return the name of the climate device."
-        return self._attr_name
-
-    @property
     def unique_id(self):
         "Return a unique ID for the climate device."
         return self._attr_unique_id
 
     @property
-    def temperature_unit(self):
+    def native_temperature_unit(self):
         "Return the unit of measurement."
         return UnitOfTemperature.CELSIUS  # Usa UnitOfTemperature
 
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         "Return the current temperature."
         return self._current_temperature
 
     @property
-    def target_temperature(self):
+    def native_target_temperature(self):
         "Return the target temperature."
         return self._target_temperature
+
+    # Home Assistant prima della 2026.11 legge ancora i nomi senza native_.
+    # Dalla 2026.11 sono deprecati, ma se la classe definisce anche il nome
+    # native_ vince quello e non c'è nessun avviso. Si possono togliere quando
+    # il minimo in hacs.json sarà 2026.11.
+    temperature_unit = native_temperature_unit
+    current_temperature = native_current_temperature
+    target_temperature = native_target_temperature
 
     @property
     def hvac_mode(self):
@@ -272,16 +284,20 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
         return {
             "min_temperature": self._radiator.get("min_temperature"),
             "max_temperature": self._radiator.get("max_temperature"),
+            # Fine del setpoint temporaneo (programmata modificata con +/-)
+            "temporary_until": (
+                self._temporary_until.isoformat() if self._temporary_until else None
+            ),
         }
 
     @property
     def device_info(self):
         """Return device information."""
+        radiator = self._device.radiator
         return {
-            "identifiers": {
-                (DOMAIN, self._device.radiator["serial"])
-            },  # Use device serial number
-            "name": self._device.radiator["serial"],
+            # Zone id, not the room name: it survives a rename in the app
+            "identifiers": {device_identifier(self._device.envID, radiator["zone"])},
+            "name": radiator["serial"],
             "model": self._device.radiator.get("model", "Unknown model"),
             "manufacturer": "IRSAP",
             "sw_version": self._device.radiator.get("firmware", "unknown"),
@@ -290,19 +306,13 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
     # Funzione per inviare il payload aggiornato alle API
     async def _send_target_temperature_to_api(self, token, envID, updated_payload):
         "Invia il payload aggiornato alle API."
-        return await async_update_shadow(self.hass, token, envID, updated_payload)
-
-    async def find_device_key_by_name(payload, device_name, nam_suffix="_NAM"):
-        "Trova la chiave del dispositivo in base al nome."
-        for key, value in payload.items():
-            if key.endswith(nam_suffix) and value == device_name:
-                return key[
-                    : -len(nam_suffix)
-                ]  # Restituisci il prefisso (es. 'PCM', 'PTO')
-        return None
+        ok = await async_update_shadow(self.hass, token, envID, updated_payload)
+        if ok:
+            remember_write(self.hass, updated_payload)
+        return ok
 
     async def generate_device_payload(
-        self, payload, device_name, temperature=None, enable=None
+        self, payload, device_name, temperature=None, enable=None, preset=None
     ):
         # Aggiorna il timestamp con il tempo attuale in millisecondi
         current_timestamp = int(time.time() * 1000)  # Tempo attuale in millisecondi
@@ -317,105 +327,19 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
             "desired", {}
         )  # Accedi a payload["state"]["desired"]
 
-        timestamp_24h_future = int(time.time()) + 24 * 3600
-        time_24h_future = time.strftime(
-            "%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(timestamp_24h_future)
-        )
-
-        # Controlla la pianificazione `E_SCH` per ciascun radiatore
-        num_radiatori = sum(1 for key in desired_payload if key.endswith("_NAM"))
-        has_scheduling = len(desired_payload.get("E_SCH", [])) == num_radiatori
-
         # Cerca il device nel payload basato sul nome
         for key, value in desired_payload.items():
             if key.endswith("_NAM") and value == device_name:
                 base_key = key[:-4]  # Ottieni la chiave di base senza il suffisso
 
-                # Aggiorna la temperatura se fornita
+                # Aggiorna la temperatura se fornita, come i tasti +/- del
+                # radiatore: temporanea in programmata, manuale altrimenti
                 if temperature is not None:
-                    # Aggiorna _MSP
-                    msp_key = f"{base_key}_MSP"
-                    if msp_key in desired_payload:
-                        if "p" in desired_payload[msp_key]:
-                            desired_payload[msp_key]["p"]["v"] = int(temperature * 10)
-
-                    tsp_key = f"{base_key}_TSP"
-                    if tsp_key in desired_payload:
-                        desired_payload[tsp_key] = {
-                            "p": {
-                                "u": 0,
-                                "v": int(temperature * 10),
-                                "m": 3,
-                                "k": "TEMPORARY",
-                            },
-                            "e": time_24h_future
-                            if has_scheduling
-                            else "1970-01-01T00:00:00.000Z",
-                        }
-
-                    # Imposta _MOD in base alla logica definita sopra
-                    mod_key = f"{base_key}_MOD"
-                    desired_payload[mod_key] = 2 if has_scheduling else 1
-
-                    # Aggiorna _CSP
-                    csp_key = f"{base_key}_CSP"
-                    if csp_key in desired_payload:
-                        if "p" in desired_payload[csp_key]:
-                            desired_payload[csp_key]["p"]["v"] = int(temperature * 10)
-
-                    # Aggiorna E_CLL se presente, impostandolo a 1
-                    ecll_key = "E_CLL"
-                    if ecll_key in desired_payload:
-                        desired_payload[ecll_key] = 1  # Imposta E_CLL a 1
-
-                    # Aggiorna E_CPC se presente, impostandolo a 1
-                    ecpc_key = "E_CPC"
-                    if ecpc_key in desired_payload:
-                        desired_payload[ecpc_key] = 1  # Imposta E_CPC a 1
-
-                    break
-
-        # Rimuovi 'sk' se esistente
-        desired_payload.pop("sk", None)
-
-        # Aggiorna il payload originale
-        payload["state"]["desired"] = desired_payload
-
-        # Riordina il payload secondo l'ordine richiesto
-        ordered_payload = {
-            "id": payload.get("id"),
-            "clientId": payload.get("clientId"),
-            "timestamp": payload.get("timestamp"),
-            "version": payload.get("version"),
-            "state": payload["state"],
-        }
-
-        return ordered_payload  # Restituisci il payload aggiornato
-
-    async def generate_state_payload(self, payload, device_name, enable):
-        "Aggiorna il payload del dispositivo solo per lo stato di accensione/spegnimento."
-        current_timestamp = int(time.time() * 1000)  # Tempo attuale in millisecondi
-        payload["timestamp"] = current_timestamp  # Aggiorna il timestamp nel payload
-
-        desired_payload = payload.get("state", {}).get(
-            "desired", {}
-        )  # Accedi a payload["state"]["desired"]
-
-        # Cerca il device nel payload basato sul nome
-        for key, value in desired_payload.items():
-            if key.endswith("_NAM") and value == device_name:
-                base_key = key[:-4]  # Ottieni la chiave di base senza il suffisso
-
-                # Aggiorna lo stato di accensione/spegnimento se fornito
-                enable_key = f"{base_key}_ENB"
-                if enable_key in desired_payload:
-                    desired_payload[enable_key] = enable  # Imposta a 1 (on) o 0 (off)
-
-                # Aggiorna _CLL se presente, impostandolo a 1
-                cll_key = f"{base_key}_CLL"
-                if cll_key in desired_payload:
-                    desired_payload[cll_key] = 1  # Imposta _CLL a 1
-
+                    modes.apply_setpoint(
+                        desired_payload, base_key, temperature, dt_util.utcnow()
+                    )
+                if preset is not None:
+                    modes.apply_preset(desired_payload, base_key, preset)
                 break
 
         # Rimuovi 'sk' se esistente
@@ -430,7 +354,7 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
             "clientId": payload.get("clientId"),
             "timestamp": payload.get("timestamp"),
             "version": payload.get("version"),
-            "state": payload.get("state"),
+            "state": payload["state"],
         }
 
         return ordered_payload  # Restituisci il payload aggiornato
@@ -492,24 +416,35 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
         return final_payload
 
     async def async_set_temperature(self, **kwargs):
-        await asyncio.sleep(1)
+        """Set the target temperature and, if the call carries one, the mode.
 
+        ``climate.set_temperature`` can include ``hvac_mode``: Home Assistant
+        passes it here and expects the entity to apply it. The setpoint is
+        written first, then the mode, as two separate commands: each one takes
+        the write lock, which is not re-entrant.
+        """
+        await self._async_write_temperature(kwargs.get(ATTR_TEMPERATURE))
+        if (hvac_mode := kwargs.get(ATTR_HVAC_MODE)) is not None:
+            await self.async_set_hvac_mode(hvac_mode)
+
+    @serialize_writes
+    async def _async_write_temperature(self, temperature):
         "Imposta la temperatura target del radiatore."
-        temperature = kwargs.get("temperature")  # Estrae la temperatura dai kwargs
+        await asyncio.sleep(1)
 
         # Token in cache; se il GetShadow fallisce ne viene chiesto uno nuovo
         token, payload = await async_fetch_shadow(self.hass, self._envID)
 
         if payload is None:
             _LOGGER.error(
-                f"Failed to retrieve payload after token regeneration for {self._attr_name}"
+                f"Failed to retrieve payload after token regeneration for {self._log_name}"
             )
             return
 
         # Aggiorna il payload con la nuova temperatura
         updated_payload = await self.generate_device_payload(
             payload=payload,
-            device_name=self._attr_name.replace("Radiator", "").strip(),
+            device_name=self._zone_name,
             temperature=temperature,  # Passa la temperatura come keyword argument
         )
 
@@ -526,12 +461,13 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
             self._attr_hvac_action = self._estimate_hvac_action()
             self.async_write_ha_state()
         else:
-            _LOGGER.error(f"Failed to update temperature for {self._attr_name}")
+            _LOGGER.error(f"Failed to update temperature for {self._log_name}")
 
+    @serialize_writes
     async def async_set_hvac_mode(self, hvac_mode):
         if self._attr_hvac_mode == hvac_mode:
             _LOGGER.debug(
-                f"HVAC mode for {self._attr_name} is already {hvac_mode}, skipping update"
+                f"HVAC mode for {self._log_name} is already {hvac_mode}, skipping update"
             )
             return
         if hvac_mode not in (HVACMode.OFF, HVACMode.HEAT):
@@ -545,13 +481,13 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
         token, payload = await async_fetch_shadow(self.hass, self._envID)
 
         if payload is None:
-            _LOGGER.error(f"Failed to retrieve current payload for {self._attr_name}")
+            _LOGGER.error(f"Failed to retrieve current payload for {self._log_name}")
             return
 
         # Aggiorna il payload con la nuova modalità
         updated_payload = await self.generate_device_payload_for_hvac(
             payload=payload,
-            device_name=self._attr_name.replace("Radiator", "").strip(),
+            device_name=self._zone_name,
             hvac_mode=1 if hvac_mode == HVACMode.HEAT else 0,
         )
 
@@ -567,12 +503,54 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
             self._ignore_updates_until = time.monotonic() + WRITE_SETTLE_TIME
             self.async_write_ha_state()
         else:
-            _LOGGER.error(f"Failed to update HVAC mode for {self._attr_name}")
+            _LOGGER.error(f"Failed to update HVAC mode for {self._log_name}")
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         # Stato iniziale dai dati già scaricati dal coordinator
         self._update_from_payload(self.coordinator.desired)
+
+    @serialize_writes
+    async def async_set_preset_mode(self, preset_mode):
+        "Passa a manuale o a programmata (annulla un eventuale temporaneo)."
+        if preset_mode not in self._attr_preset_modes:
+            raise ServiceValidationError(
+                f"Preset {preset_mode} is not available: assign a schedule to "
+                "this room in the IRSAP NOW app"
+            )
+        token, payload = await async_fetch_shadow(self.hass, self._envID)
+        if payload is None:
+            _LOGGER.error(f"Failed to retrieve current payload for {self._log_name}")
+            return
+
+        updated_payload = await self.generate_device_payload(
+            payload=payload,
+            device_name=self._zone_name,
+            preset=preset_mode,
+        )
+        if await self._send_target_temperature_to_api(
+            token, self._envID, updated_payload
+        ):
+            desired = updated_payload["state"]["desired"]
+            zone = self._zone_key(desired)
+            self._attr_preset_mode = preset_mode
+            self._temporary_until = None
+            if zone is not None and preset_mode == modes.PRESET_MANUAL:
+                target = modes.applied_setpoint(desired, zone)
+                if target is not None:
+                    self._target_temperature = target
+            self._ignore_updates_until = time.monotonic() + WRITE_SETTLE_TIME
+            self.async_write_ha_state()
+        else:
+            _LOGGER.error(f"Failed to set preset {preset_mode} for {self._log_name}")
+
+    def _zone_key(self, desired_payload):
+        "Prefisso della zona di questo radiatore (es. 'PcC')."
+        device_name = self._zone_name
+        for key, value in desired_payload.items():
+            if key.endswith("_NAM") and value == device_name:
+                return key[:-4]
+        return None
 
     def _estimate_hvac_action(self):
         "Azione attesa subito dopo un comando, prima che il cloud la confermi."
@@ -588,17 +566,17 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
     def _handle_coordinator_update(self) -> None:
         if time.monotonic() < self._ignore_updates_until:
             # Evita di sovrascrivere il valore appena impostato con uno shadow vecchio
-            _LOGGER.debug(f"Ignoring update for {self._attr_name} right after a command")
+            _LOGGER.debug(f"Ignoring update for {self._log_name} right after a command")
             return
         self._update_from_payload(self.coordinator.desired)
         self.async_write_ha_state()
 
     def _update_from_payload(self, desired_payload):
         "Aggiorna temperatura e modalità dal payload del coordinator."
-        _LOGGER.debug(f"Updating radiator climate {self._attr_name}")
+        _LOGGER.debug(f"Updating radiator climate {self._log_name}")
 
         # Rimuove "Radiator" dal nome dell'entità, se presente, per facilitare il matching
-        device_name = self._attr_name.replace("Radiator", "").strip()
+        device_name = self._zone_name
 
         enb_key = None
         tmp_value = None
@@ -607,7 +585,6 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
             if key.endswith("_NAM") and value == device_name:
                 base_key = key[:-4]  # Ottieni la chiave base
                 tmp_key = f"{base_key}_TMP"
-                msp_key = f"{base_key}_MSP"
                 enb_key = f"{base_key}_ENB"
 
                 # Ottieni la temperatura
@@ -615,12 +592,27 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
                 if tmp_value is not None:
                     self._current_temperature = tmp_value / 10
 
-                # Ottieni la temperatura target
-                msp_value = desired_payload.get(msp_key)
-                if isinstance(msp_value, dict):
-                    target = msp_value.get("p", {}).get("v")
-                    if target is not None:
-                        self._target_temperature = target / 10
+                # Temperatura target: quella applicata (CSP) se acceso, la
+                # manuale (MSP) se spento
+                target = modes.applied_setpoint(desired_payload, base_key)
+                if target is not None:
+                    self._target_temperature = target
+
+                _LOGGER.debug(
+                    f"modes for {self._log_name}: "
+                    f"MOD={desired_payload.get(base_key + '_MOD')} "
+                    f"MSP={desired_payload.get(base_key + '_MSP')} "
+                    f"TSP={desired_payload.get(base_key + '_TSP')} "
+                    f"CSP={desired_payload.get(base_key + '_CSP')} "
+                    f"E_SCH={desired_payload.get('E_SCH')}"
+                )
+
+                # Manuale / programmata, ed eventuale temporaneo
+                self._attr_preset_modes = modes.preset_modes(desired_payload, base_key)
+                self._attr_preset_mode = modes.preset_for(desired_payload, base_key)
+                self._temporary_until = modes.temporary_until(
+                    desired_payload, base_key, dt_util.utcnow()
+                )
 
                 # Sta scaldando davvero o ha raggiunto la temperatura? (#20)
                 from_device = written_by_device(self.coordinator.data)
@@ -628,8 +620,9 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
                     desired_payload, base_key, from_device, self._attr_hvac_action
                 )
                 _LOGGER.debug(
-                    f"hvac_action for {self._attr_name}: "
+                    f"hvac_action for {self._log_name}: "
                     f"ENB={desired_payload.get(enb_key)} "
+                    f"CLL={desired_payload.get(base_key + '_CLL')} "
                     f"E_CLL={desired_payload.get('E_CLL')} "
                     f"written_by={'device' if from_device else 'app'} "
                     f"TMP={tmp_value} "
@@ -638,26 +631,8 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
                     f"-> {self._attr_hvac_action}"
                 )
 
-        # Se la temperatura manca per più aggiornamenti di fila, avvisa l'utente
-        # (resta l'ultima temperatura valida)
-        notification_id = f"radiator_{self._attr_name}_temperature_warning"
-        if tmp_value is None:
-            self._missing_temperature_count += 1
-            _LOGGER.debug(
-                f"Temperature is None for {self._attr_name} "
-                f"({self._missing_temperature_count} updates in a row)"
-            )
-            if self._missing_temperature_count >= MISSING_TEMPERATURE_NOTIFY_AFTER:
-                persistent_notification.async_create(
-                    self.hass,
-                    "Temperature is set to previous state due to an invalid value received (None). Please check the device and try to reset it.",
-                    title=f"Device {self._attr_name} Issue",
-                    notification_id=notification_id,
-                )
-        else:
-            if self._missing_temperature_count >= MISSING_TEMPERATURE_NOTIFY_AFTER:
-                persistent_notification.async_dismiss(self.hass, notification_id)
-            self._missing_temperature_count = 0
+        # Without a temperature the last valid one stays; the repair for a
+        # missing temperature is raised by issues.RadiatorIssues (#63)
 
         # Controlla e aggiorna modalità di funzionamento (es. HEAT, OFF)
         if enb_key is not None and enb_key in desired_payload:
@@ -665,5 +640,5 @@ class RadiatorClimate(CoordinatorEntity, ClimateEntity):
             self._attr_hvac_mode = HVACMode.HEAT if enb_value == 1 else HVACMode.OFF
 
         _LOGGER.debug(
-            f"Final state for {self._attr_name}: Temperature={self._current_temperature}, HVAC mode={self._attr_hvac_mode}"
+            f"Final state for {self._log_name}: Temperature={self._current_temperature}, HVAC mode={self._attr_hvac_mode}"
         )

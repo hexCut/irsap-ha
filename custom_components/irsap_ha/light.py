@@ -1,11 +1,18 @@
 import time
 from .const import DOMAIN, WRITE_SETTLE_TIME
-from .api import async_fetch_shadow, async_update_shadow
+from .api import (
+    async_fetch_shadow,
+    async_update_shadow,
+    remember_write,
+    serialize_writes,
+)
 import logging
 from homeassistant.components.light import LightEntity, ColorMode
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .device_manager import device_manager
+from .entity import OfflineUnavailableMixin
+from .ids import device_identifier, unique_id as make_unique_id
 import asyncio
 import colorsys
 
@@ -40,7 +47,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
                     coordinator,
                     radiator,
                     unique_id,
-                    unique_id=f"{radiator['serial']}_led",
+                    unique_id=make_unique_id(
+                        coordinator.envID, radiator["zone"], "led"
+                    ),
                 )
             )
         else:
@@ -49,7 +58,6 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     async_add_entities(lights)
 
 
-import re
 
 
 def extract_device_info(
@@ -70,6 +78,7 @@ def extract_device_info(
                 if key.endswith(nam_suffix) and not key.startswith(exclude_suffix):
                     temp_devices[key] = {
                         "serial": value,
+                        "zone": key[: -len(nam_suffix)],
                         "state": False,  # Default a OFF
                         "color": {"h": 0, "s": 0, "v": 0},  # Default colore
                         "has_led": False,  # Flag per la verifica del LED
@@ -122,7 +131,7 @@ def extract_device_info(
     return devices_info
 
 
-class RadiatorLight(CoordinatorEntity, LightEntity):
+class RadiatorLight(OfflineUnavailableMixin, CoordinatorEntity, LightEntity):
     "Representation of a radiator light entity."
 
     def __init__(self, coordinator, radiator, device, unique_id):
@@ -132,7 +141,11 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
         self._ignore_updates_until = 0.0
         self._radiator = radiator
         self._device = device  # Store device reference
-        self._attr_name = f"{radiator['serial']} LED"
+        self._attr_has_entity_name = True
+        self._attr_translation_key = "led"
+        # Zone name used to find the zone in the shadow, and name for the logs
+        self._zone_name = radiator["serial"]
+        self._log_name = f"{radiator['serial']} LED"
         self._attr_unique_id = unique_id
         self._attr_icon = "mdi:led-strip-variant"
         self._radiator_serial = radiator["serial"]
@@ -223,9 +236,7 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
     def device_info(self):
         "Associa il sensore al dispositivo climate con il seriale corrispondente."
         return {
-            "identifiers": {
-                (DOMAIN, self._radiator["serial"])
-            },  # Use device serial number
+            "identifiers": {device_identifier(self._envID, self._radiator["zone"])},
             "name": f"{self._radiator['serial']}",
             "model": self._radiator.get("model", "Unknown Model"),
             "manufacturer": "IRSAP",
@@ -255,18 +266,19 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
     def _handle_coordinator_update(self) -> None:
         "Aggiorna lo stato della luce dal payload del coordinator."
         if time.monotonic() < self._ignore_updates_until:
-            _LOGGER.debug(f"Ignoring update for {self._attr_name} right after a command")
+            _LOGGER.debug(f"Ignoring update for {self._log_name} right after a command")
             return
-        _LOGGER.debug(f"Updating radiator light {self._attr_name}")
-        device_name = self._attr_name.replace("LED", "").strip()
+        _LOGGER.debug(f"Updating radiator light {self._log_name}")
+        device_name = self._zone_name
         if not self._extract_light_info(self.coordinator.desired, device_name):
-            _LOGGER.warning(f"Light info is incomplete for {self._attr_name}")
+            _LOGGER.warning(f"Light info is incomplete for {self._log_name}")
         self.async_write_ha_state()
 
+    @serialize_writes
     async def async_turn_on(self, **kwargs):
         await asyncio.sleep(1)
         "Turn on the light with the specified settings."
-        _LOGGER.debug(f"Turning on {self._attr_name} with kwargs: {kwargs}")
+        _LOGGER.debug(f"Turning on {self._log_name} with kwargs: {kwargs}")
 
         # Imposta la luminosità, se specificata, o utilizza quella attuale
         brightness = kwargs.get("brightness", self._attr_brightness)
@@ -294,14 +306,14 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
 
         if payload is None:
             _LOGGER.error(
-                f"Failed to retrieve payload after token regeneration for {self._attr_name}"
+                f"Failed to retrieve payload after token regeneration for {self._log_name}"
             )
             return
 
         # Genera il payload con la funzione generate_device_payload
         updated_payload = await self.generate_device_payload(
             payload=payload,
-            device_name=self._attr_name.replace("LED", "").strip(),
+            device_name=self._zone_name,
             light_state=True,  # Stato della luce (accensione)
             color=(h, s, v),  # Passa i valori HSV
             brightness=brightness_irsap,  # Passa la luminosità in scala 0-100
@@ -316,19 +328,18 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
             self.async_write_ha_state()
         else:
             _LOGGER.error(
-                f"Failed to update color and status as ON for {self._attr_name}"
+                f"Failed to update color and status as ON for {self._log_name}"
             )
 
+    @serialize_writes
     async def async_turn_off(self, **kwargs):
         await asyncio.sleep(1)
         "Turn on the light with the specified settings."
-        _LOGGER.debug(f"Turning off {self._attr_name} with kwargs: {kwargs}")
+        _LOGGER.debug(f"Turning off {self._log_name} with kwargs: {kwargs}")
 
-        # Imposta la luminosità, se specificata, o utilizza quella attuale
+        # Allo spegnimento la luminosità inviata è 0; si ricorda quella richiesta
         brightness = kwargs.get("brightness", self._attr_brightness)
         if brightness is not None:
-            # Converti la luminosità da Home Assistant (0-255) a IRSAP (0-100)
-            brightness_irsap = round((brightness / 255) * 100)
             self._attr_brightness = brightness
 
         # Imposta il colore RGBW, se specificato
@@ -350,14 +361,14 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
 
         if payload is None:
             _LOGGER.error(
-                f"Failed to retrieve payload after token regeneration for {self._attr_name}"
+                f"Failed to retrieve payload after token regeneration for {self._log_name}"
             )
             return
 
         # Genera il payload con la funzione generate_device_payload
         updated_payload = await self.generate_device_payload(
             payload=payload,
-            device_name=self._attr_name.replace("LED", "").strip(),
+            device_name=self._zone_name,
             light_state=False,  # Stato della luce (accensione)
             color=(h, s, v),  # Passa i valori HSV
             brightness=0,  # Passa la luminosità in scala 0-100
@@ -372,7 +383,7 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
             self.async_write_ha_state()
         else:
             _LOGGER.error(
-                f"Failed to update color and status as OFF for {self._attr_name}"
+                f"Failed to update color and status as OFF for {self._log_name}"
             )
 
     def _extract_light_info(self, desired_payload, device_name):
@@ -423,11 +434,6 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
             "desired", {}
         )  # Accedi a payload["state"]["desired"]
 
-        timestamp_24h_future = int(time.time()) + 24 * 3600
-        time_24h_future = time.strftime(
-            "%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(timestamp_24h_future)
-        )
-
         # Cerca il device nel payload basato sul nome
         for key, value in desired_payload.items():
             if key.endswith("_NAM") and value == device_name:
@@ -469,4 +475,7 @@ class RadiatorLight(CoordinatorEntity, LightEntity):
     # Funzione per inviare il payload aggiornato alle API
     async def _send_light_status_to_api(self, token, envID, updated_payload):
         "Invia il payload aggiornato alle API."
-        return await async_update_shadow(self.hass, token, envID, updated_payload)
+        ok = await async_update_shadow(self.hass, token, envID, updated_payload)
+        if ok:
+            remember_write(self.hass, updated_payload)
+        return ok
